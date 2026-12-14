@@ -1,6 +1,8 @@
 # Password Manager
 
-Zero-knowledge vault: the server stores only ciphertext and OPAQUE records, the browser extension holds the only key. Designed so that nothing stolen or recorded today becomes readable with a future quantum computer (Section 2.1). This README is the project specification: Sections 1–9 define the protocol, Sections 10–12 define the implementation. Keep them in sync.
+**Post-quantum by design.** Nothing stolen from the server or recorded on the wire today becomes readable with a future quantum computer: vault encryption is symmetric with 256-bit keys, transport uses hybrid ML-KEM TLS, and a device-held account secret closes the elliptic-curve gap in OPAQUE. Details in Section 2.1.
+
+Zero-knowledge vault: the server stores only ciphertext and OPAQUE records, the browser extension holds the only key. This README is the project specification: Sections 1–9 define the protocol, Sections 10–12 define the implementation. Keep them in sync.
 
 Shares its authentication and key-wrapping design with sahi-chap, plus an account secret mixed into the OPAQUE input for quantum resistance. Where this spec says "same as sahi-chap" the construction is identical apart from the `pm/` label strings.
 
