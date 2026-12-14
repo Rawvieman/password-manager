@@ -1,10 +1,10 @@
 # Password Manager
 
-Zero-knowledge vault: the server stores only ciphertext and OPAQUE records, the browser extension holds the only key. This README is the project specification: Sections 1–9 define the protocol, Sections 10–12 define the implementation. Keep them in sync.
+Zero-knowledge vault: the server stores only ciphertext and OPAQUE records, the browser extension holds the only key. Designed so that nothing stolen or recorded today becomes readable with a future quantum computer (Section 2.1). This README is the project specification: Sections 1–9 define the protocol, Sections 10–12 define the implementation. Keep them in sync.
 
-Shares its authentication and key-wrapping design with sahi-chap. Where this spec says "same as sahi-chap" the construction is identical apart from the `pm/` label strings.
+Shares its authentication and key-wrapping design with sahi-chap, plus an account secret mixed into the OPAQUE input for quantum resistance. Where this spec says "same as sahi-chap" the construction is identical apart from the `pm/` label strings.
 
-**Scope for v1:** registration, unlock, lock, vault items (logins only), sync across devices, autofill on click, password generator, master-password change, mnemonic recovery. Out of scope: offline unlock, sharing between users, organisations, TOTP, attachments, non-Chrome browsers, mobile.
+**Scope for v1:** registration, unlock, lock, new-device setup, vault items (logins only), sync across devices, autofill on click, password generator, master-password change, mnemonic recovery, vault key rotation. Out of scope: offline unlock, device pairing, sharing between users, organisations, TOTP, attachments, non-Chrome browsers, mobile.
 
 ---
 
@@ -12,8 +12,8 @@ Shares its authentication and key-wrapping design with sahi-chap. Where this spe
 
 ### Goals
 
-1. The server cannot read any vault item, ever. Not with the database, not with the OPAQUE server keys, not with both plus unlimited compute against a strong master password.
-2. A stolen database reveals no passwords, no vault keys, and nothing that permits an offline guess at the master password.
+1. The server cannot read any vault item, ever. Not with the database, not with the OPAQUE server keys, not with both, not with a quantum computer, and not when the master password is weak.
+2. A stolen database or recorded traffic reveals no passwords, no vault keys, and nothing that permits an offline guess at the master password, even to an attacker with a quantum computer.
 3. Autofill only ever offers credentials for the exact origin the page is on.
 4. Master password can change without re-encrypting the vault.
 5. Vault is recoverable from a 24-word mnemonic alone.
@@ -22,7 +22,9 @@ Shares its authentication and key-wrapping design with sahi-chap. Where this spe
 ### Threats defended against
 
 - Database compromise, including OPAQUE records and all ciphertext.
+- Full server compromise: database plus OPAQUE server keys.
 - Malicious or compromised server operator.
+- A future quantum computer applied to stolen data, recorded traffic, or the OPAQUE server's responses ("harvest now, decrypt later").
 - Stolen session token (yields ciphertext only).
 - Phishing pages that imitate a login form on a look-alike origin.
 - Page scripts attempting to read what the extension injects.
@@ -30,16 +32,33 @@ Shares its authentication and key-wrapping design with sahi-chap. Where this spe
 ### Threats NOT defended against
 
 - Compromised browser, OS, or another extension with debugging privileges. No vault survives a keylogger.
-- Full server compromise plus a weak master password. OPAQUE removes the offline attack from stolen data, but an attacker holding the OPRF key and `wrapped_vk` can run Argon2id guesses. Security then equals password strength under Argon2id, the same floor as every password manager.
+- Stolen device plus a weak master password. The device holds `account_secret`, so the thief needs only the password. Classically every guess still goes through the server and its lockout. An attacker who also has a quantum computer can recover the per-user OPRF key from one login request and then guess offline at Argon2id speed.
+- Quantum attacker impersonating the server inside the OPAQUE key exchange (3DH on ristretto255). They learn neither the password nor `account_secret`, and cannot forge `wrapped_vk` or items, which the client would reject. TLS (Section 7) is the outer defence. Closed by a hybrid ML-KEM key exchange once the TypeScript OPAQUE library supports one (Section 8).
 - Browser memory forensics while unlocked.
 
 ---
 
 ## 2. Primitives
 
-Same as sahi-chap: OPAQUE (RFC 9807, ristretto255-SHA512, Argon2id KSF), HKDF-SHA256, XChaCha20-Poly1305, SHA-256, BIP39 24 words, Ed25519 (recovery proof only). RFC 8785 canonical JSON is not needed; nothing is signed except a nonce.
+Same as sahi-chap: OPAQUE (RFC 9807, ristretto255-SHA512, Argon2id KSF), HKDF-SHA256, XChaCha20-Poly1305, SHA-256, BIP39 24 words. No signatures and no canonical JSON: nothing in this system is signed.
+
+Transport: TLS 1.3 with the hybrid X25519MLKEM768 key exchange.
 
 All HKDF `info` strings and AEAD associated data are prefixed with `pm/` and versioned.
+
+### 2.1 Quantum resistance
+
+| Component | Primitive | Against a quantum computer |
+|---|---|---|
+| Item and `vk` encryption | XChaCha20-Poly1305, 256-bit keys | Safe. Grover's algorithm leaves about 128-bit security. |
+| Key derivation, hashing | HKDF-SHA256, SHA-256 | Safe. |
+| Password stretching | Argon2id | Safe. |
+| Recovery proof | SHA-256 of an HKDF-derived token | Safe. |
+| Transport | TLS 1.3, X25519MLKEM768 | Safe while either half of the hybrid holds. Required by Section 7. |
+| OPAQUE OPRF | ristretto255 | Broken: one login request reveals the per-user OPRF key. Neutralised by `account_secret` in the OPAQUE input (Section 3), which turns any offline guess into a 256-bit search. |
+| OPAQUE key exchange | 3DH on ristretto255 | Broken. Its session key is unused and impersonation gains nothing (Section 1). Upgrade path in Section 8. |
+
+The rule this table enforces: every secret that protects the vault reaches the server, the database, or the wire only behind a symmetric primitive or a hybrid post-quantum key exchange. The elliptic-curve parts of OPAQUE are kept for their classical guarantees and are never the last line of defence.
 
 ---
 
@@ -50,11 +69,16 @@ All HKDF `info` strings and AEAD associated data are prefixed with `pm/` and ver
 | Name | Where | Description |
 |---|---|---|
 | `vk` | client only, `chrome.storage.session` while unlocked | 32 random bytes. The vault key. Encrypts every item directly. |
-| `mnemonic` | shown once at registration | `BIP39.encode(vk)`. The recovery credential. |
-| `rsk`, `rpk` | derived from `vk` | Ed25519 keypair, `seed = HKDF(vk, info = "pm/recovery-key/v1")`. `rpk` stored on server. Proves possession of `vk` during recovery without revealing it. |
-| `ek_pw` | client only, during unlock | OPAQUE export_key from the master password. Stable until the password changes. |
+| `mnemonic` | shown once at registration | `BIP39.encode(vk)`. The recovery credential, and the source of every derived secret below. |
+| `account_secret` | client only, `chrome.storage.local` on each device | `HKDF(ikm = vk, salt = "", info = "pm/account-secret/v1", L = 32)`. Mixed into the OPAQUE input so the password alone never permits an offline guess. Never sent to the server. |
+| `opaque_input` | client only, transient | `base64url_nopad(account_secret) ‖ password`. The encoded secret is always 43 characters, so the concatenation is unambiguous. Passed to OPAQUE as its password string. |
+| `ek_pw` | client only, during unlock | OPAQUE export_key from `opaque_input`. Stable until the password or `account_secret` changes. |
 | `KEK` | client only, transient | `HKDF(ikm = ek_pw, salt = "", info = "pm/vk-wrap/v1", L = 32)` |
 | `wrapped_vk` | server | `nonce(24) ‖ AEAD(KEK, nonce, vk, ad = "pm/vk/v1" ‖ user_id)` |
+| `recovery_token` | client only, transient | `HKDF(ikm = vk, salt = "", info = "pm/recovery-auth/v1", L = 32)`. Proves possession of the mnemonic during recovery. |
+| `recovery_hash` | server | `SHA-256(recovery_token)` |
+
+`account_secret` is stored unencrypted in `chrome.storage.local`, because unlock needs it before anything can be decrypted. On its own it unlocks nothing: the password is still required, and every password guess still goes through the server.
 
 No PIN. sahi-chap needs a per-operation PIN because each signature is a legal act; a vault unlock is one act per session, so the master password alone gates it. A device-local quick-unlock PIN is reserved for v2.
 
@@ -76,7 +100,7 @@ OPAQUE server setup (OPRF seed, AKE keys) in KMS, separate from the database. No
 ```
 user_id
 opaque_record
-rpk
+recovery_hash
 wrapped_vk
 created_at
 ```
@@ -87,29 +111,39 @@ Items table: `item_id, user_id, version, blob, deleted, server_seq`. `server_seq
 
 ## 4. Flows
 
-All cryptography runs in the client. The server receives OPAQUE messages, ciphertexts, `rpk`, and signatures.
+All cryptography runs in the client. The server receives OPAQUE messages, ciphertexts, `recovery_hash`, and `recovery_token` during recovery only.
 
 ### 4.1 Registration
 
-1. Client generates `vk`, derives `rpk`, displays mnemonic. User confirms backup by re-entering 3 random words.
-2. OPAQUE registration with master password → server stores `opaque_record`; client holds `ek_pw`.
-3. Client computes `KEK`, `wrapped_vk`. Sends `rpk`, `wrapped_vk`. Server stores in one transaction.
-4. Client is now unlocked (Section 4.2 step 4).
+1. Client generates `vk`, derives `account_secret` and `recovery_token`, displays mnemonic. User confirms backup by re-entering 3 random words.
+2. OPAQUE registration with `opaque_input` → server stores `opaque_record`; client holds `ek_pw`.
+3. Client computes `KEK`, `wrapped_vk`, `recovery_hash`. Sends `wrapped_vk` and `recovery_hash`. Server stores both in one transaction.
+4. Client stores `account_secret` in `chrome.storage.local` and is now unlocked (Section 4.2 step 5).
 
 ### 4.2 Unlock
 
-1. OPAQUE login with master password → `ek_pw`. Server issues a bearer session token.
-2. Client fetches `wrapped_vk`, computes `KEK`, unwraps `vk`. Zeros `ek_pw`, `KEK`.
-3. Lockout: server counts OPAQUE KE1 initiations per user (not failures, which the server cannot see): 10 in 15 min → 15 min lock, 20 → 1 h. Returns generic failure.
-4. `vk` and the session token go into `chrome.storage.session` (memory-only, cleared on browser exit, `accessLevel: TRUSTED_CONTEXTS`). Client runs an initial sync.
+1. Client reads `account_secret` from `chrome.storage.local`. If it is absent, this is a new device: run Section 4.3 first.
+2. OPAQUE login with `opaque_input` → `ek_pw`. Server issues a bearer session token.
+3. Client fetches `wrapped_vk`, computes `KEK`, unwraps `vk`. Zeros `ek_pw`, `KEK`, `opaque_input`.
+4. Lockout: server counts OPAQUE KE1 initiations per user (not failures, which the server cannot see): 10 in 15 min → 15 min lock, 20 → 1 h. Returns generic failure.
+5. `vk` and the session token go into `chrome.storage.session` (memory-only, cleared on browser exit, `accessLevel: TRUSTED_CONTEXTS`). Client runs an initial sync.
 
 Unlock requires the server. Offline unlock would need a device-local Argon2id cache of `vk`, which is an offline-attackable blob; deferred to v2 as an explicit opt-in.
 
-### 4.3 Lock
+### 4.3 New device
 
-Clear `chrome.storage.session`. Triggered by: user action, `chrome.alarms` idle timer (default 15 min, configurable), browser exit (automatic). Locked state holds only the ciphertext cache in `chrome.storage.local`.
+A browser without `account_secret` in local storage (new install, cleared profile, reinstalled extension) obtains it once, by either:
 
-### 4.4 Sync
+- **Copy from a signed-in device.** Settings shows `account_secret` as base64url text; the user pastes it into the new device. Preferred, because the secret alone decrypts nothing.
+- **Mnemonic.** User enters the 24 words; the client derives `vk`, then `account_secret`, and zeros `vk`. Only when no signed-in device is available, because the mnemonic is the whole vault key.
+
+The client then runs a normal unlock (Section 4.2). A wrong secret fails exactly like a wrong password and counts toward the lockout. On success the client stores `account_secret`; every later unlock on that device needs only the password.
+
+### 4.4 Lock
+
+Clear `chrome.storage.session`. Triggered by: user action, `chrome.alarms` idle timer (default 15 min, configurable), browser exit (automatic). Locked state holds only the ciphertext cache and `account_secret` in `chrome.storage.local`.
+
+### 4.5 Sync
 
 Server is the source of truth for ciphertext; it never merges.
 
@@ -120,7 +154,7 @@ Server is the source of truth for ciphertext; it never merges.
 
 Pull before every push. Pull on unlock, on `chrome.alarms` every 5 min while unlocked, and after every local write.
 
-### 4.5 Autofill
+### 4.6 Autofill
 
 1. Content script on every page detects login forms (`input[type=password]` plus its nearest username field). It injects nothing until the user clicks the extension's icon in the field or the toolbar.
 2. Content script sends `{ origin }` to the service worker. `origin` is `scheme://host:port`, exact.
@@ -129,30 +163,38 @@ Pull before every push. Pull on unlock, on `chrome.alarms` every 5 min while unl
 
 Exact-origin matching is the phishing defence. Subdomain and eTLD+1 matching are v2, opt-in per item.
 
-### 4.6 Password generator
+### 4.7 Password generator
 
 `crypto.getRandomValues` with rejection sampling over the chosen alphabet. Default 20 characters, all classes. Runs in the popup; nothing to specify.
 
-### 4.7 Master password change
+### 4.8 Master password change
 
-1. Unlocked, so `vk` is in session storage.
-2. OPAQUE registration with the new password → `ek_pw_new`. Compute `KEK_new`, re-wrap `vk`.
+1. Unlocked, so `vk` is in session storage and `account_secret` in local storage.
+2. OPAQUE registration with the new password and the same `account_secret` → `ek_pw_new`. Compute `KEK_new`, re-wrap `vk`.
 3. Send new `opaque_record` and `wrapped_vk`; server replaces both atomically and invalidates all other sessions.
 
-Items untouched: `vk` did not change.
+Items untouched: `vk` did not change. Other devices keep working with the new password, because their `account_secret` is unchanged.
 
-### 4.8 Recovery (master password forgotten)
+### 4.9 Recovery (master password forgotten)
 
-1. User enters mnemonic → `vk` → `rsk`, `rpk`.
-2. Server issues `recovery_nonce`. Client returns `Ed25519.sign(rsk, "pm/recovery/v1" ‖ recovery_nonce ‖ user_id)`. Server verifies against stored `rpk` (`verify_strict`).
-3. OPAQUE registration with new password → `ek_pw`. Re-wrap `vk`.
-4. Server replaces `opaque_record` and `wrapped_vk`, invalidates all sessions, logs a recovery event.
+1. User enters mnemonic → `vk` → `account_secret`, `recovery_token`.
+2. Client sends `{ user_id, recovery_token }`. Server compares `SHA-256(recovery_token)` with `recovery_hash` in constant time.
+3. OPAQUE registration with the new password and the same `account_secret` → `ek_pw`. Re-wrap `vk`.
+4. Server replaces `opaque_record` and `wrapped_vk`, invalidates all sessions, logs a recovery event. Client stores `account_secret`.
 
-Vault unchanged. Rate limit: 5 recovery attempts per user per hour.
+Vault, `account_secret`, and `recovery_hash` unchanged; other devices need only the new password. Rate limit: 5 recovery attempts per user per hour.
 
-### 4.9 Vault key rotation (mnemonic leaked)
+### 4.10 Vault key rotation (mnemonic leaked)
 
-Unlocked only. Client generates `vk_new`, shows the new mnemonic, re-encrypts every item under `vk_new` with `version + 1`, re-wraps under the current `KEK`, derives `rpk_new`. Pushes items first, then `{ wrapped_vk, rpk }` last, so an interrupted rotation leaves the old key fully valid. Vaults are small (hundreds of items); this is a loop, not a protocol.
+Unlocked only, and the user re-enters the master password.
+
+1. Client generates `vk_new`, derives `account_secret_new` and `recovery_token_new`, shows the new mnemonic.
+2. Client pulls, then re-encrypts every item under `vk_new` with `version + 1`.
+3. OPAQUE registration with `account_secret_new` and the password → `ek_pw_new` → `KEK_new` → `wrapped_vk_new`.
+4. Client sends everything in one request: items, `opaque_record`, `wrapped_vk`, `recovery_hash`. Server applies it in one transaction, rejects the whole request on any item version mismatch (client pulls and retries), and invalidates all other sessions.
+5. Client stores `account_secret_new`.
+
+Atomic on purpose: a partial rotation would leave items encrypted under a key that no stored `wrapped_vk` can produce. Other devices hold a stale `account_secret` and go through Section 4.3 again. Vaults are small, so one request is enough; chunked rotation is reserved for v2.
 
 ---
 
@@ -160,11 +202,11 @@ Unlocked only. Client generates `vk_new`, shows the new mnemonic, re-encrypts ev
 
 | Context | Holds | Does |
 |---|---|---|
-| Popup / options page | `ek_pw`, `KEK` transiently | OPAQUE client, Argon2id (WASM), unwrap, UI. Runs the whole unlock so a service-worker kill mid-Argon2 cannot happen. Hands `vk` to session storage, then zeros everything. |
+| Popup / options page | `opaque_input`, `ek_pw`, `KEK` transiently | OPAQUE client, Argon2id (WASM), unwrap, UI. Runs the whole unlock so a service-worker kill mid-Argon2 cannot happen. Hands `vk` to session storage, then zeros everything. |
 | Service worker | nothing in variables | Reads `vk` from `chrome.storage.session` on each request. Sync, item encrypt/decrypt, autofill matching, lock alarm. May be killed and restarted at any time; all state is in storage. |
-| Content script | nothing | Form detection, fill on instruction. Isolated world; no access to `vk`. |
+| Content script | nothing | Form detection, fill on instruction. Isolated world; no access to `vk` or `account_secret`. |
 | `chrome.storage.session` | `vk`, session token, cursor | Memory-only. Cleared on lock and on browser exit. |
-| `chrome.storage.local` | item ciphertext cache, settings | Survives restart; useless without `vk`. |
+| `chrome.storage.local` | item ciphertext cache, `account_secret`, settings | Survives restart. Useless without the password (Section 3). |
 
 Message passing between contexts uses `chrome.runtime.sendMessage`. The service worker validates `sender.id` equals the extension's own id on every message, and the autofill reply path validates `sender.tab` and `sender.origin`.
 
@@ -176,30 +218,37 @@ Permissions: `storage`, `alarms`, `activeTab`, `scripting`; `host_permissions` f
 
 | Where | Mechanism |
 |---|---|
-| Session requests | Bearer token over TLS |
+| Transport | TLS 1.3 with hybrid X25519MLKEM768 |
+| Session requests | Bearer token over that TLS |
 | `wrapped_vk`, item blobs | AEAD tag with `user_id` (and `item_id`) as associated data |
-| Recovery | Ed25519 over a server nonce |
+| Recovery | `recovery_token` checked against its stored SHA-256 hash, constant time |
 | Sync ordering | Server-side `version` check, `server_seq` cursor |
 
 ---
 
 ## 7. Operational requirements
 
+- TLS 1.3 with X25519MLKEM768 offered and preferred at whatever terminates TLS: the server itself via `rustls`, or a proxy or CDN in front of it. Verify the negotiated group from a real Chrome client after every infrastructure change.
 - OPAQUE server setup in KMS, backed up like a CA key: losing it makes every `wrapped_vk` undecryptable and forces every user through mnemonic recovery.
 - KE1 counters incremented atomically.
 - All OPAQUE failures identical in timing and message.
-- Item blobs capped at 64 KiB; vault capped at 10,000 items per user.
+- Recovery hash compared in constant time.
+- Item blobs capped at 64 KiB; vault capped at 10,000 items per user. The rotation request in Section 4.10 is bounded by these caps.
 - Tombstone purge after 90 days.
 
 ---
 
 ## 8. Reserved for later versions
 
+- Device pairing: the new device shows a code, a signed-in device approves it and sends `account_secret` encrypted to the new device through the server. Replaces copy-paste in Section 4.3.
+- Hybrid post-quantum OPAQUE key exchange (`opaque-ke`'s ML-KEM mode) once `@serenity-kit/opaque` supports it. Closes the server-impersonation gap in Section 1.
+- A post-quantum aPAKE (CPaceOQUAKE+, draft-vos-cfrg-pqpake) once it is an RFC with audited Rust and TypeScript implementations, and only if it provides an export-key equivalent.
+- Chunked vault key rotation with per-item key ids, if vaults outgrow single-request rotation.
 - Offline unlock via device-local Argon2id cache (opt-in).
 - Device-local quick-unlock PIN.
 - Subdomain / eTLD+1 URL matching.
 - TOTP, secure notes, cards, attachments.
-- Sharing via per-item keys wrapped to recipients' public keys.
+- Sharing via per-item keys wrapped to recipients' public keys (needs a post-quantum KEM such as ML-KEM).
 - Firefox (MV3 differences in `storage.session`), mobile.
 - WebAuthn PRF as an alternative to the master password.
 
@@ -208,9 +257,13 @@ Permissions: `storage`, `alarms`, `activeTab`, `scripting`; `host_permissions` f
 ## 9. Why these choices
 
 - **Items encrypted individually under `vk`:** per-item sync and conflicts; a one-blob vault makes every concurrent edit a whole-vault conflict.
-- **`vk` directly as the item key, no per-item keys:** per-item keys only pay off for sharing, which is v2. Rotation is a loop over a small vault.
+- **`vk` directly as the item key, no per-item keys:** per-item keys only pay off for sharing, which is v2.
 - **OPAQUE, so no salted hash and no client-side KDF of the vault key from the password:** the server holds nothing offline-attackable, unlike the standard "PBKDF2 the master password, store the verifier" design.
-- **Recovery keypair derived from `vk`:** proves possession of the mnemonic without transmitting it, and costs nothing extra to store.
+- **`account_secret` mixed into the OPAQUE input:** OPAQUE's OPRF is elliptic-curve, so a quantum attacker can recover a user's OPRF key from one login request and test passwords offline. A 256-bit secret in the input makes that search infeasible regardless of password strength, and also closes the classical "full server compromise plus weak password" gap. The cost is a one-time step per new device, the same trade-off as 1Password's Secret Key.
+- **`account_secret` derived from `vk`:** the mnemonic already covers it, so the user still backs up exactly one thing.
+- **Recovery by hashed token, not a signature:** hashes are quantum-safe and the token cannot be reversed to `vk`. It removes Ed25519 from the project entirely. The server sees the token during recovery, which lets it do nothing a malicious server could not already do.
+- **OPAQUE kept despite the quantum gap:** no post-quantum aPAKE is standardised, and the hybrid draft has neither audited libraries nor an export-key equivalent. OPAQUE plus `account_secret` reaches the same confidentiality with standardised parts.
+- **Atomic vault key rotation:** a half-finished rotation would strand items under a key nobody can unwrap.
 - **Version check on the server, merge on the client:** the server cannot merge ciphertext, and a version check is the smallest thing that guarantees no lost write.
 - **Unlock in the popup, not the service worker:** MV3 service workers are killed after 30 s idle; Argon2id at memory-constrained settings takes about 1 s in WASM, which is fine, but a kill mid-OPAQUE leaves half-state. The popup lives as long as the user looks at it.
 - **No offline unlock in v1:** every offline design stores something Argon2id-attackable on the device. Making that an explicit opt-in later is better than shipping it silently.
@@ -221,24 +274,24 @@ Permissions: `storage`, `alarms`, `activeTab`, `scripting`; `host_permissions` f
 
 | Layer | Choice |
 |---|---|
-| Server | Rust, Axum, Tokio, `sqlx` + PostgreSQL |
+| Server | Rust, Axum, Tokio, `sqlx` + PostgreSQL, `rustls` with X25519MLKEM768 |
 | Extension | Vite + `@crxjs/vite-plugin` + React + TypeScript, Manifest V3 |
 | Client SDK | TypeScript package, shared by the extension and any future web client |
 
 ### Cryptography libraries
 
-Rust: `opaque-ke` 4.0 (pinned to the version `@serenity-kit/opaque` is built from), `ed25519-dalek` (recovery verify), `argon2`, `zeroize`, `thiserror`, `tracing`.
+Rust: `opaque-ke` 4.0 (pinned to the version `@serenity-kit/opaque` is built from), `sha2` and `subtle` (recovery hash check), `rustls` with a crypto provider that supports X25519MLKEM768, `zeroize`, `thiserror`, `tracing`.
 
-TypeScript: `@serenity-kit/opaque` 1.1.0, `@noble/ed25519`, `@noble/ciphers`, `@noble/hashes`, `@scure/bip39`.
+TypeScript: `@serenity-kit/opaque` 1.1.0, `@noble/ciphers`, `@noble/hashes`, `@scure/bip39`.
 
 ### Cross-language constraints
 
-1. **OPAQUE suite must match exactly.** Proven in sahi-chap: ristretto255, `TripleDh<Ristretto255, Sha512>`, base64url-no-pad, server `Ksf = Identity`, client picks Argon2id `memory-constrained`. Copy the spike as the first integration test.
-2. **The server never decrypts anything.** Rust code treats `wrapped_vk` and item blobs as opaque bytes. No shared canonical encoding, no test vectors needed: the only cross-language check beyond OPAQUE is the recovery signature.
+1. **OPAQUE suite must match exactly.** Proven in sahi-chap: ristretto255, `TripleDh<Ristretto255, Sha512>`, base64url-no-pad, server `Ksf = Identity`, client picks Argon2id `memory-constrained`. Copy the spike as the first integration test. `opaque_input` is built entirely on the client; the server never sees it.
+2. **The server never decrypts anything.** Rust code treats `wrapped_vk`, item blobs, and `recovery_token` as opaque bytes. No shared canonical encoding and no test vectors: OPAQUE is the only cross-language protocol.
 
 ### Client code rule
 
-All key material lives in `packages/sdk` with the surface `register`, `unlock`, `changePassword`, `recover`, `rotateVaultKey`, `encryptItem`, `decryptItem`. React components and the service worker call these and never touch `ek_pw`, `KEK`, or raw `vk` bytes outside a `withVaultKey(fn)` scope that zeros afterwards.
+All key material lives in `packages/sdk` with the surface `register`, `unlock`, `importAccountSecret`, `exportAccountSecret`, `changePassword`, `recover`, `rotateVaultKey`, `encryptItem`, `decryptItem`. React components and the service worker call these and never touch `ek_pw`, `KEK`, `opaque_input`, or raw `vk` bytes outside a `withVaultKey(fn)` scope that zeros afterwards.
 
 ---
 
@@ -251,11 +304,11 @@ password-manager/
   pnpm-workspace.yaml     packages: apps/*, packages/*
   justfile                dev, test, migrate
   crates/
-    pm-server/        Axum + sqlx: OPAQUE, sessions, lockout, items, recovery
+    pm-server/            Axum + sqlx: OPAQUE, sessions, lockout, items, recovery
   apps/
     extension/            Vite + CRXJS: popup, service worker, content script
   packages/
-    sdk/                  TS: OPAQUE client, vk/mnemonic, wrap, item crypto, recovery keypair
+    sdk/                  TS: OPAQUE client, vk/mnemonic, account secret, wrap, item crypto, recovery token
   migrations/             sqlx migrations
   docker-compose.yml      postgres for local dev
   README.md               this file
@@ -265,7 +318,7 @@ password-manager/
 
 1. `cargo test --workspace`
 2. `pnpm test`
-3. Postgres + `pm-server`, then: OPAQUE round trip, register → unlock → put item → pull from a second session → conflict → recover.
+3. Postgres + `pm-server`, then: OPAQUE round trip, register → unlock → put item → new device via account secret → pull from a second session → conflict → recover → rotate.
 
 Job 3 is the gate.
 
@@ -274,9 +327,9 @@ Job 3 is the gate.
 ## 12. Build order
 
 0. Copy the OPAQUE spike from sahi-chap (server binary + TS driver). Passes on day one.
-1. `packages/sdk` crypto: `vk`, mnemonic, wrap/unwrap, `encryptItem`/`decryptItem`, recovery keypair. Unit tests with fixed keys.
-2. `pm-server`: OPAQUE register/unlock, KE1 lockout, bearer sessions, `wrapped_vk` + `rpk` storage. Spike becomes the integration test.
+1. `packages/sdk` crypto: `vk`, mnemonic, `account_secret` and `opaque_input`, wrap/unwrap, `encryptItem`/`decryptItem`, recovery token. Unit tests with fixed keys.
+2. `pm-server`: OPAQUE register/unlock, KE1 lockout, bearer sessions, `wrapped_vk` + `recovery_hash` storage. Hybrid post-quantum TLS from the first endpoint. Spike becomes the integration test.
 3. Items endpoints with `version` and `server_seq`. Integration test for the conflict path.
-4. `apps/extension`: popup with register/unlock/lock, vault list, add/edit/delete, generator, sync.
+4. `apps/extension`: popup with register/unlock/lock, new-device setup, vault list, add/edit/delete, generator, sync.
 5. Content script + autofill.
 6. Password change, recovery, vault key rotation.
