@@ -4,8 +4,6 @@
 
 Zero-knowledge vault: the server stores only ciphertext and OPAQUE records, the browser extension holds the only key. This README is the project specification: Sections 1–9 define the protocol, Sections 10–12 define the implementation. Keep them in sync.
 
-Shares its authentication and key-wrapping design with sahi-chap, plus an account secret mixed into the OPAQUE input for quantum resistance. Where this spec says "same as sahi-chap" the construction is identical apart from the `pm/` label strings.
-
 **Scope for v1:** registration, unlock, lock, new-device setup (Chrome-synced setup key, device pairing, paste, mnemonic), vault items (logins only), sync across devices, autofill on click, password generator, master-password change, mnemonic recovery, recovery phrase display, vault key rotation. Out of scope: offline unlock, sharing between users, organisations, TOTP, attachments, non-Chrome browsers, mobile.
 
 ---
@@ -44,7 +42,7 @@ Shares its authentication and key-wrapping design with sahi-chap, plus an accoun
 
 ## 2. Primitives
 
-Same as sahi-chap: OPAQUE (RFC 9807, ristretto255-SHA512, Argon2id KSF), HKDF-SHA256, XChaCha20-Poly1305, SHA-256, BIP39 24 words. No signatures and no canonical JSON: nothing in this system is signed.
+OPAQUE (RFC 9807, ristretto255-SHA512, Argon2id KSF), HKDF-SHA256, XChaCha20-Poly1305, SHA-256, BIP39 24 words. No signatures and no canonical JSON: nothing in this system is signed.
 
 Transport: TLS 1.3 with the hybrid X25519MLKEM768 key exchange.
 
@@ -87,7 +85,7 @@ The rule this table enforces: every secret that protects the vault reaches the s
 
 `account_secret` is stored unencrypted in `chrome.storage.local`, because unlock needs it before anything can be decrypted. On its own it unlocks nothing: the password is still required, and every password guess still goes through the server.
 
-No PIN. sahi-chap needs a per-operation PIN because each signature is a legal act; a vault unlock is one act per session, so the master password alone gates it. A device-local quick-unlock PIN is reserved for v2.
+No PIN. A vault unlock is one act per session, so the master password alone gates it. A device-local quick-unlock PIN is reserved for v2.
 
 ### Per item
 
@@ -348,7 +346,7 @@ TypeScript: `@serenity-kit/opaque` 1.1.0, `@noble/ciphers`, `@noble/hashes`, `@s
 
 ### Cross-language constraints
 
-1. **OPAQUE suite must match exactly.** Proven in sahi-chap: ristretto255, `TripleDh<Ristretto255, Sha512>`, base64url-no-pad, server `Ksf = Identity`, client picks Argon2id `memory-constrained`. Copy the spike as the first integration test. `opaque_input` is built entirely on the client; the server never sees it.
+1. **OPAQUE suite must match exactly.** Proven by the step-0 spike (Section 12): ristretto255, `TripleDh<Ristretto255, Sha512>`, base64url-no-pad, server `Ksf = Identity`, client picks Argon2id `memory-constrained`. The spike becomes the first integration test. `opaque_input` is built entirely on the client; the server never sees it.
 2. **The server never decrypts anything.** Rust code treats `wrapped_vk`, item blobs, and `recovery_token` as opaque bytes. No shared canonical encoding and no test vectors: OPAQUE is the only cross-language protocol.
 
 ### Client code rule
@@ -388,7 +386,7 @@ Job 3 is the gate.
 
 ## 12. Build order
 
-0. Copy the OPAQUE spike from sahi-chap (server binary + TS driver). Passes on day one.
+0. OPAQUE spike: a Rust CLI for the server half and a TypeScript script that drives it through registration, login, and a wrong-password login. Proves `opaque-ke` and `@serenity-kit/opaque` agree on the wire and that `export_key` is stable, before anything else is built.
 1. `packages/sdk` crypto: `vk`, mnemonic, `account_secret` and `opaque_input`, wrap/unwrap, `encryptItem`/`decryptItem`, recovery token. Unit tests with fixed keys.
 2. `pm-server`: OPAQUE register/unlock, `/prelogin`, KE1 throttling, bearer sessions, re-authenticated requests, `wrapped_vk` + `recovery_hash` storage. Hybrid post-quantum TLS from the first endpoint. Spike becomes the integration test.
 3. Items endpoints with `version` and `server_seq`. Integration test for the conflict path.
