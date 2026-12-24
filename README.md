@@ -364,7 +364,7 @@ password-manager/
   pnpm-workspace.yaml     packages: apps/*, packages/*
   justfile                dev, test, migrate
   crates/
-    pm-server/            Axum + sqlx: OPAQUE, sessions, throttling, items, recovery, pairing relay
+    server/               Axum + sqlx: OPAQUE, sessions, throttling, items, recovery, pairing relay
   apps/
     extension/            Vite + CRXJS: popup, service worker, content script
   packages/
@@ -378,7 +378,7 @@ password-manager/
 
 1. `cargo test --workspace`
 2. `pnpm test`
-3. Postgres + `pm-server`, then: OPAQUE round trip, register → unlock → put item → new device via pairing → pull from a second session → conflict → recover → rotate.
+3. Postgres + `server`, then: OPAQUE round trip, register → unlock → put item → new device via pairing → pull from a second session → conflict → recover → rotate.
 
 Job 3 is the gate.
 
@@ -388,7 +388,7 @@ Job 3 is the gate.
 
 0. OPAQUE spike: a Rust CLI for the server half and a TypeScript script that drives it through registration, login, and a wrong-password login. Proves `opaque-ke` and `@serenity-kit/opaque` agree on the wire and that `export_key` is stable, before anything else is built.
 1. `packages/sdk` crypto: `vk`, mnemonic, `account_secret` and `opaque_input`, wrap/unwrap, `encryptItem`/`decryptItem`, recovery token. Unit tests with fixed keys.
-2. `pm-server`: OPAQUE register/unlock, `/prelogin`, KE1 throttling, bearer sessions, re-authenticated requests, `wrapped_vk` + `recovery_hash` storage. Hybrid post-quantum TLS from the first endpoint. Spike becomes the integration test.
+2. `server`: OPAQUE register/unlock, `/prelogin`, KE1 throttling, bearer sessions, re-authenticated requests, `wrapped_vk` + `recovery_hash` storage. Hybrid post-quantum TLS from the first endpoint. Spike becomes the integration test.
 3. Items endpoints with `version` and `server_seq`. Integration test for the conflict path.
 4. `apps/extension`: full-tab page for registration and new-device setup (setup-key sync, paste, mnemonic), popup for unlock/lock, vault list, add/edit/delete, generator, sync.
 5. Content script + autofill.
