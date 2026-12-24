@@ -1,12 +1,16 @@
 {
   "name": "@password-manager/sdk",
   "version": "0.1.0",
-  "private": "true",
+  "private": true,
   "type": "module",
   "scripts": {
-    "spike": "tsx test/opaque-spike.ts"
+    "spike": "tsx test/opaque-spike.ts",
+    "test": "tsx --test src/*.test.ts"
   },
   "dependencies": {
+    "@noble/ciphers": "^2.5.0",
+    "@noble/hashes": "^2.5.1",
+    "@scure/bip39": "^2.5.0",
     "@serenity-kit/opaque": "1.1.0"
   },
   "devDependencies": {
