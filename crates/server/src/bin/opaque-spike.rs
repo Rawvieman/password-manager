@@ -1,19 +1,11 @@
-use std::error::Error;
-
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use opaque_ke::{
-    CipherSuite, CredentialFinalization, CredentialRequest, RegistrationRequest,
-    RegistrationUpload, ServerLogin, ServerLoginParameters, ServerRegistration, ServerSetup,
+    CredentialFinalization, CredentialRequest, RegistrationRequest, RegistrationUpload,
+    ServerLogin, ServerLoginParameters, ServerRegistration, ServerSetup,
 };
 use rand::rngs::OsRng;
-
-struct Suite;
-
-impl CipherSuite for Suite {
-    type OprfCs = opaque_ke::Ristretto255;
-    type KeyExchange = opaque_ke::TripleDh<opaque_ke::Ristretto255, sha2::Sha512>;
-    type Ksf = opaque_ke::ksf::Identity;
-}
+use server::Suite;
+use std::error::Error;
 
 fn decode(text: &str) -> Result<Vec<u8>, Box<dyn Error>> {
     Ok(B64.decode(text)?)

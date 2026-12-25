@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "spike": "tsx test/opaque-spike.ts",
-    "test": "tsx --test src/*.test.ts"
+    "test": "tsx --test src/*.test.ts",
+    "test:server": "tsx test/server.ts"
   },
   "dependencies": {
     "@noble/ciphers": "^2.5.0",
