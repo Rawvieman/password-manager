@@ -1,5 +1,10 @@
 export const utf8 = (s: string) => new TextEncoder().encode(s);
 
+export const fromBase64Url = (s: string): Uint8Array =>
+  Uint8Array.from(atob(s.replaceAll("-", "+").replaceAll("_", "/")), (c) =>
+    c.charCodeAt(0),
+  );
+
 export const assertLength = (
   bytes: Uint8Array,
   length: number,

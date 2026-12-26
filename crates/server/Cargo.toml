@@ -12,5 +12,6 @@ opaque-ke = "4.0"
 rand = "0.8"
 serde = { version = "1.0.230", features = ["derive"] }
 sha2 = "0.10"
-sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate", "uuid"] }
 tokio = { version = "1.55.0", features = ["full"] }
+uuid = { version = "1.30.0", features = ["serde"] }
