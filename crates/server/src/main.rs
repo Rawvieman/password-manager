@@ -11,6 +11,7 @@ use std::sync::Arc;
 mod login;
 mod register;
 mod session;
+mod throttle;
 mod types;
 
 #[derive(Clone)]

@@ -13,7 +13,8 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::types::{Base64, Email, internal};
+use crate::throttle;
+use crate::types::{ApiError, Base64, Email, internal};
 
 #[derive(Deserialize)]
 pub struct PreLoginRequest {
@@ -58,9 +59,11 @@ pub struct LoginStartResponse {
 pub async fn login_start(
     State(app): State<AppState>,
     Json(req): Json<LoginStartRequest>,
-) -> Result<Json<LoginStartResponse>, StatusCode> {
+) -> Result<Json<LoginStartResponse>, ApiError> {
     let ke1 = CredentialRequest::<Suite>::deserialize(&req.ke1.0)
         .map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
+
+    throttle::check(&app.db, &req.email.0).await?;
 
     let user: Option<(Uuid, Vec<u8>)> =
         sqlx::query_as("SELECT user_id, opaque_record FROM users where email = $1")
@@ -137,6 +140,11 @@ pub async fn login_finish(
     state
         .finish(ke3, ServerLoginParameters::default())
         .map_err(|_| StatusCode::UNAUTHORIZED)?;
+
+    sqlx::query("DELETE FROM sessions WHERE expires_at < now()")
+        .execute(&app.db)
+        .await
+        .map_err(internal)?;
 
     let mut token = [0u8; 32];
     OsRng.fill_bytes(&mut token);

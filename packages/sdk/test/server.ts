@@ -183,6 +183,22 @@ assert.equal(
   "token revoked",
 );
 
+// throttling: unregistered emails count too, so a fresh one is enough
+const target = `throttled-${crypto.randomUUID()}@example.com`;
+const ke1 = () => opaque.client.startLogin({ password: "x" }).startLoginRequest;
+const attempt = () => post("/login/start", { email: target, ke1: ke1() });
+
+for (let i = 0; i < 10; i++)
+  assert.equal((await attempt()).status, 200, `free attempt ${i + 1}`);
+const limited = await attempt();
+assert.equal(limited.status, 429, "11th attempt");
+assert.equal(limited.headers.get("retry-after"), "1");
+await new Promise((resolve) => setTimeout(resolve, 1100));
+assert.equal((await attempt()).status, 200, "after waiting");
+const againAgain = await attempt();
+assert.equal(againAgain.status, 429);
+assert.equal(againAgain.headers.get("retry-after"), "2", "delay doubled");
+
 console.log(
   "ok: register, login, unwrap vk; replay, wrong password, unknown email, forgery rejected",
 );

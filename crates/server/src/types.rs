@@ -1,6 +1,33 @@
-use axum::http::StatusCode;
+use axum::{
+    http::{StatusCode, header::RETRY_AFTER},
+    response::{IntoResponse, Response},
+};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::Deserialize;
+
+pub enum ApiError {
+    Status(StatusCode),
+    RetryAfter(u64),
+}
+
+impl From<StatusCode> for ApiError {
+    fn from(status: StatusCode) -> Self {
+        ApiError::Status(status)
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        match self {
+            ApiError::Status(status) => status.into_response(),
+            ApiError::RetryAfter(secs) => (
+                StatusCode::TOO_MANY_REQUESTS,
+                [(RETRY_AFTER, secs.to_string())],
+            )
+                .into_response(),
+        }
+    }
+}
 
 pub fn internal(e: impl std::fmt::Display) -> StatusCode {
     eprintln!("internal error: {e}");
