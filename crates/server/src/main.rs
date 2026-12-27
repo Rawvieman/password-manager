@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 mod login;
 mod register;
+mod session;
 mod types;
 
 #[derive(Clone)]
@@ -35,6 +36,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/register/finish", post(register::register_finish))
         .route("/login/start", post(login::login_start))
         .route("/login/finish", post(login::login_finish))
+        .route("/logout", post(session::logout))
         .with_state(AppState {
             db,
             opaque: Arc::new(setup),

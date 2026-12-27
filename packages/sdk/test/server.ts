@@ -154,6 +154,35 @@ const forgedRes = await post("/login/finish", {
 });
 assert.equal(forgedRes.status, 401, "forged KE3");
 
+const postAuth = (path: string, token: string) =>
+  fetch(`http://127.0.0.1:3000${path}`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}` },
+  });
+
+assert.equal((await post("/logout", {})).status, 401, "logout without a token");
+assert.equal(
+  (await postAuth("/logout", "!!!")).status,
+  401,
+  "token that isn't base64",
+);
+const randomToken = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+assert.equal(
+  (await postAuth("/logout", randomToken)).status,
+  401,
+  "unknown token",
+);
+assert.equal(
+  (await postAuth("/logout", session.session_token)).status,
+  204,
+  "logout",
+);
+assert.equal(
+  (await postAuth("/logout", session.session_token)).status,
+  401,
+  "token revoked",
+);
+
 console.log(
   "ok: register, login, unwrap vk; replay, wrong password, unknown email, forgery rejected",
 );
