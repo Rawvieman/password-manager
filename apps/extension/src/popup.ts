@@ -22,6 +22,14 @@ const host = (url: string) => {
   }
 };
 const urlOf = (item: Item) => item.urls[0] ?? "";
+/** scheme://host:port, the only thing autofill matches on (spec Section 4.6). A bare "github.com" means https. */
+const originOf = (url: string) => {
+  try {
+    return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? url : `https://${url}`).origin;
+  } catch {
+    return "";
+  }
+};
 // A password with digits and symbols coloured, so it's easy to read back or type.
 const charsHtml = (password: string) =>
   `<span class="chars">${[...password]
@@ -64,6 +72,7 @@ let entries: Entry[] = [];
 let current: Entry | null = null; // open in the right-hand pane
 let editing: Entry | null = null; // being edited; null for a new one
 let site = ""; // the active tab's host, for "logins for this site"
+let siteOrigin = ""; // and its exact origin, which autofill matches
 let genReturn = "v-vault"; // the generator's Back: the vault tab, or the edit form it's picking for
 
 const byId = (id: string) => entries.find((e) => e.id === id)!;
@@ -245,7 +254,7 @@ function renderSync() {
 
 // ---- vault list ------------------------------------------------------------
 
-const canFill = (item: Item) => Boolean(site) && item.urls.some((u) => host(u) === site);
+const canFill = (item: Item) => Boolean(siteOrigin) && item.urls.some((u) => originOf(u) === siteOrigin);
 
 function rows(list: Entry[]) {
   return `<ul class="rows">${list
@@ -261,7 +270,6 @@ function rows(list: Entry[]) {
     .join("")}</ul>`;
 }
 
-// ponytail: Fill needs the content script (a later step); until then the site block copies the password
 function siteHero(list: Entry[]) {
   return `<section class="site-hero" aria-labelledby="hero-title">
     <p class="eyebrow">${list.length} ${list.length === 1 ? "login" : "logins"} for</p>
@@ -273,7 +281,7 @@ function siteHero(list: Entry[]) {
             ${avatar(e.item)}
             <span class="text"><span class="name">${esc(e.item.name)}</span><span class="user">${esc(e.item.username)}</span></span>
           </button>
-          <button class="hero-fill" type="button" data-copy-row="${e.id}" aria-label="Copy password for ${esc(e.item.name)}" title="Copy password">${icon("key")}</button>
+          <button class="hero-fill" type="button" data-fill="${e.id}" aria-label="Fill ${esc(e.item.name)}" title="Fill">${icon("fill")}</button>
         </li>`,
       )
       .join("")}</ul>
@@ -321,7 +329,7 @@ function renderList() {
 
 $("#q").addEventListener("input", renderList);
 
-// Focus stays in search; Up/Down open the next result, Enter copies its password.
+// Focus stays in search; Up/Down open the next result, Enter fills it (or copies its password on other sites).
 $("#q").addEventListener("keydown", (event) => {
   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
     if (!results.length) return;
@@ -338,7 +346,8 @@ $("#q").addEventListener("keydown", (event) => {
   }
   if (event.key === "Enter" && current && !$("#v-item").hidden) {
     event.preventDefault();
-    copy("Password", current.item.password);
+    if (canFill(current.item)) fill(current);
+    else copy("Password", current.item.password);
   }
 });
 
@@ -377,13 +386,28 @@ function renderItem() {
     field("Changed", `<span class="muted">${ago(item.updated_at)}</span>`),
   ].join("");
   const keys = (k: string[], label: string) => `<span>${k.map((x) => `<kbd>${x}</kbd>`).join("")} ${label}</span>`;
-  $("#item-keys").innerHTML = keys(["Enter"], "Copy password") + keys([MOD, "E"], "Edit");
+  $("#item-keys").innerHTML = keys(["Enter"], canFill(item) ? "Fill" : "Copy password") + keys([MOD, "E"], "Edit");
 }
 
 function setEye(button: HTMLElement, shown: boolean) {
   button.setAttribute("aria-pressed", String(shown));
   button.title = shown ? "Hide password" : "Show password";
   button.innerHTML = icon(shown ? "eye-off" : "eye");
+}
+
+/** Fills the login into the active tab's top frame. The content script checks the tab is still on this origin. */
+async function fill(e: Entry) {
+  try {
+    const res = await chrome.tabs.sendMessage(
+      tab!.id!,
+      { type: "fill", origin: siteOrigin, username: e.item.username, password: e.item.password },
+      { frameId: 0 },
+    );
+    if (res?.filled) return window.close();
+    toast("No login form on this page.");
+  } catch {
+    toast("Couldn't reach this page. Reload it and try again.");
+  }
 }
 
 async function copy(label: string, value: string, button?: HTMLElement) {
@@ -425,7 +449,7 @@ function openEdit(entry: Entry | null, name = "") {
   f("name").value = entry?.item.name ?? name;
   f("username").value = entry?.item.username ?? "";
   f("password").value = entry?.item.password ?? "";
-  f("url").value = entry ? urlOf(entry.item) : name || !site ? "" : `https://${site}`;
+  f("url").value = entry ? urlOf(entry.item) : name || !site ? "" : siteOrigin;
   f<HTMLTextAreaElement>("notes").value = entry?.item.notes ?? "";
   f("password").type = "password";
   setEye($('[data-reveal="f-password"]'), false);
@@ -533,6 +557,7 @@ document.addEventListener("click", (event) => {
   else if (d.tab === "v-gen") transition(() => openGenerator("v-vault"));
   else if (d.tab) transition(() => show("v-vault", $("#q")));
   else if (d.copyRow) copy("Password", byId(d.copyRow).item.password, el);
+  else if (d.fill) fill(byId(d.fill));
   else if (d.copy === "username") copy("Username", current!.item.username, el);
   else if (d.copy === "password") copy("Password", current!.item.password, el);
   else if (d.showPassword !== undefined) {
@@ -573,6 +598,7 @@ drawCells($("#none-cells"), PADLOCK);
 
 const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 site = /^https?:/.test(tab?.url ?? "") ? host(tab!.url!) : "";
+siteOrigin = site ? new URL(tab!.url!).origin : "";
 key = await getSetupKey();
 session = key ? await getUnlocked() : undefined;
 if (session) await openVault(false);

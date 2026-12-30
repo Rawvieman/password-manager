@@ -10,9 +10,10 @@ export default defineConfig({
         settings: "settings.html",
         offscreen: "offscreen.html",
         background: "src/background.ts",
+        content: "src/content.ts",
       },
-      // the manifest names the service worker, so it can't have a hash
-      output: { entryFileNames: (chunk) => (chunk.name === "background" ? "background.js" : "assets/[name]-[hash].js") },
+      // the manifest names these two, so they can't have a hash
+      output: { entryFileNames: (chunk) => (["background", "content"].includes(chunk.name) ? `${chunk.name}.js` : "assets/[name]-[hash].js") },
     },
   },
 });

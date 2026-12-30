@@ -14,3 +14,9 @@ chrome.alarms.onAlarm.addListener(async ({ name }) => {
     await chrome.offscreen.closeDocument();
   }
 });
+
+// The in-field icon opens the popup, where the user picks a login (spec Section 4.6 step 4).
+chrome.runtime.onMessage.addListener((msg, sender) => {
+  if (sender.id !== chrome.runtime.id || sender.frameId !== 0 || msg?.type !== "open-popup") return;
+  chrome.action.openPopup().catch(() => {}); // another window has focus: nothing to do
+});
