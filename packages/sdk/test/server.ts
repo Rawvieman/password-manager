@@ -11,6 +11,7 @@ import {
 import { fromBase64Url, toBase64Url } from "../src/bytes.js";
 import { deriveKek, wrapVaultKey, unwrapVaultKey } from "../src/wrap.js";
 import { decryptItem, encryptItem } from "../src/item.js";
+import { pushItem } from "../src/sync.js";
 
 const post = (path: string, body: unknown) =>
   fetch(`http://127.0.0.1:3000${path}`, {
@@ -213,6 +214,43 @@ assert.equal(
   (await fetch("http://127.0.0.1:3000/items")).status,
   401,
   "pull needs a session",
+);
+
+// conflict: two devices edit the same item, the later edit wins, nothing is lost
+const shared = crypto.randomUUID();
+const entry = (password: string, updated_at: number) => ({
+  name: "Mail",
+  username: "alice",
+  password,
+  urls: [],
+  notes: "",
+  updated_at,
+});
+const uid = uuidBytes(userId);
+const a1 = await pushItem(call, vk, uid, shared, entry("a1", 1000), 0);
+assert.deepEqual([a1.version, a1.lost], [1, undefined], "first write");
+
+// device B never saw v1 and edited later: it wins, and A's edit is the "previous value"
+const b = await pushItem(call, vk, uid, shared, entry("b", 2000), 0);
+assert.equal(b.version, 2, "B pushed after the conflict");
+assert.equal(b.lost?.password, "a1");
+
+// device A edits from v1 with an older timestamp: B's copy stays, A's is returned as lost
+const a2 = await pushItem(call, vk, uid, shared, entry("a2", 1500), 1);
+assert.deepEqual(
+  [a2.version, a2.kept.password, a2.lost?.password],
+  [2, "b", "a2"],
+);
+
+const [stored] = (await pull()).filter((i) => i.item_id === shared);
+assert.equal(
+  decryptItem(
+    vk,
+    { userId: uid, itemId: uuidBytes(shared), version: 2 },
+    fromBase64Url(stored.blob),
+  ).password,
+  "b",
+  "server holds the winner",
 );
 
 // a login_id works once
