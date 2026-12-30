@@ -70,6 +70,7 @@ let key: SetupKey | undefined;
 let session: Unlocked | undefined;
 let entries: Entry[] = [];
 let trashed: Entry[] = [];
+let offline = false; // showing this browser's copy because the server can't be reached
 let current: Entry | null = null; // open in the right-hand pane
 let editing: Entry | null = null; // being edited; null for a new one
 let site = ""; // the active tab's host, for "logins for this site"
@@ -228,6 +229,7 @@ async function openVault(animate: boolean): Promise<boolean> {
   }
   entries = got.entries;
   trashed = got.trashed;
+  offline = got.offline;
   if (got.unreadable) console.warn(`${got.unreadable} items couldn't be decrypted and are hidden`);
   $<HTMLInputElement>("#q").value = "";
   renderList();
@@ -260,7 +262,24 @@ async function openVault(animate: boolean): Promise<boolean> {
 
 function renderSync() {
   const trash = trashed.length ? `<button class="link" type="button" data-go="trash-view">${icon("trash")}Trash · ${trashed.length}</button>` : "";
-  $("#sync").innerHTML = `<span class="state"><i class="dot synced"></i>Synced just now</span>${trash}`;
+  const el = $("#sync");
+  el.classList.toggle("offline", offline);
+  el.innerHTML = offline
+    ? `<span class="state">${icon("cloud-off")}<span>Offline<span class="sub">Showing the copy on this device.</span></span></span>
+       <button class="btn small" type="button" data-go="retry">Retry</button>`
+    : `<span class="state"><i class="dot synced"></i>Synced just now</span>${trash}`;
+}
+
+/** Pulls what changed and redraws, keeping the open item open. */
+async function resync() {
+  const got = await guard(() => pull(session!));
+  if (!got) return;
+  ({ entries, trashed, offline } = got);
+  current = current && (entries.find((e) => e.id === current!.id) ?? null);
+  renderList();
+  renderSync();
+  if (!$("#v-trash").hidden) renderTrash();
+  toast(offline ? "Still can't reach the server." : "Synced");
 }
 
 // ---- vault list ------------------------------------------------------------
@@ -582,6 +601,7 @@ async function go(where: string) {
   if (where === "edit") return openEdit(current);
   if (where === "pick") return openGenerator("v-edit");
   if (where === "trash") return trash();
+  if (where === "retry") return resync();
   if (where === "trash-view") return renderTrash(), show("v-trash", $("#v-trash h1"));
   if (where === "setup") return void chrome.tabs.create({ url: chrome.runtime.getURL("setup.html") });
   if (where === "settings") return void chrome.runtime.openOptionsPage();
