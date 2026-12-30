@@ -10,13 +10,27 @@ const badges = new Map<HTMLInputElement, HTMLElement>();
 const visible = (el: HTMLElement) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
 const passwordFields = () => [...document.querySelectorAll<HTMLInputElement>('input[type="password"]')].filter(visible);
 
-/** The username field for a password field: the last visible text-like input before it, in its form. */
+const textLike = (i: HTMLInputElement) => ["text", "email", "tel", ""].includes((i.getAttribute("type") ?? "").toLowerCase()) && visible(i);
+
+/** The username field for a password field: the last visible text-like input before it, in its form, else on the page. */
 function usernameFor(pw: HTMLInputElement) {
-  const inputs = [...(pw.form ?? document).querySelectorAll<HTMLInputElement>("input")];
-  return inputs
-    .filter((i) => ["text", "email", "tel", ""].includes(i.getAttribute("type") ?? "") && visible(i))
-    .filter((i) => i.compareDocumentPosition(pw) & Node.DOCUMENT_POSITION_FOLLOWING)
-    .at(-1);
+  const before = (scope: ParentNode) =>
+    [...scope.querySelectorAll<HTMLInputElement>("input")].filter((i) => textLike(i) && i.compareDocumentPosition(pw) & Node.DOCUMENT_POSITION_FOLLOWING).at(-1);
+  return before(pw.form ?? document) ?? (pw.form ? before(document) : undefined);
+}
+
+/** Sign-ins split over two pages (Google, Microsoft, Amazon) ask for the username alone first. */
+const USERISH = /user|login|signin|identifier/i;
+const NEXTISH = /log ?in|sign ?in|continue|next/i;
+function loneUsernames() {
+  return [...document.querySelectorAll<HTMLInputElement>("input")].filter((i) => {
+    if (!textLike(i)) return false;
+    if (/\busername\b/.test(i.autocomplete) || USERISH.test(`${i.name} ${i.id}`)) return true;
+    // a bare email field counts only next to a sign-in button, so newsletter boxes don't get an icon
+    if (i.type !== "email" && !/email/i.test(`${i.name} ${i.id} ${i.autocomplete}`)) return false;
+    const buttons = (i.form ?? document).querySelectorAll<HTMLElement>('button, input[type="submit"], [role="button"]');
+    return [...buttons].some((b) => NEXTISH.test(b instanceof HTMLInputElement ? b.value : (b.textContent ?? "")));
+  });
 }
 
 function badge() {
@@ -48,15 +62,14 @@ function place() {
 }
 
 function scan() {
-  for (const pw of passwordFields()) {
-    // ponytail: sign-up and change-password forms get no icon until the save prompt and generator come here
-    if (pw.autocomplete === "new-password") continue;
-    for (const field of [usernameFor(pw), pw]) {
-      if (!field || badges.has(field)) continue;
-      badges.set(field, badge());
-      // already focused before it had an icon: an autofocused field, or a login popup that just opened
-      if (field === document.activeElement && !menu) void openMenu(field);
-    }
+  const pws = passwordFields();
+  // ponytail: sign-up and change-password forms get no icon until the save prompt and generator come here
+  const fields = pws.filter((pw) => pw.autocomplete !== "new-password").flatMap((pw) => [usernameFor(pw), pw]);
+  for (const field of pws.length ? fields : loneUsernames()) {
+    if (!field || badges.has(field)) continue;
+    badges.set(field, badge());
+    // already focused before it had an icon: an autofocused field, or a login popup that just opened
+    if (field === document.activeElement && !menu) void openMenu(field);
   }
   place();
   placeMenu();
@@ -92,16 +105,19 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg?.type !== "fill") return;
   // the popup checked the origin when it opened; the tab may have moved on since
   if (location.origin !== msg.origin) return reply({ filled: false });
-  const forField = (f?: HTMLInputElement) => f && (f.type === "password" ? f : passwordFields().find((p) => usernameFor(p) === f));
-  const pw = forField(target) ?? forField(document.activeElement as HTMLInputElement) ?? passwordFields()[0];
+  // the field the pick was for, else the focused one, else the page's first login form
+  const at = [target, document.activeElement].find((f): f is HTMLInputElement => f instanceof HTMLInputElement && badges.has(f));
   target = undefined;
-  if (!pw) return reply({ filled: false });
-  const user = usernameFor(pw);
+  let pw: HTMLInputElement | undefined, user: HTMLInputElement | undefined;
+  if (at?.type === "password") (pw = at), (user = usernameFor(at));
+  else if (at) (user = at), (pw = passwordFields().find((p) => usernameFor(p) === at)); // alone on a two-page sign-in
+  else (pw = passwordFields()[0]), (user = pw && usernameFor(pw));
+  if (!pw && !user) return reply({ filled: false });
   if (user && msg.username) type(user, msg.username);
-  type(pw, msg.password);
+  if (pw) type(pw, msg.password);
   closeMenu();
   filledAt = Date.now(); // the focus below mustn't reopen the list
-  pw.focus();
+  (pw ?? user)!.focus();
   reply({ filled: true });
 });
 
