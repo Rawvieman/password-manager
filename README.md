@@ -98,7 +98,7 @@ Items are encrypted individually, not as one vault blob, so sync and conflicts a
 
 ### Per server
 
-OPAQUE server setup (OPRF seed, AKE keys) in KMS, separate from the database. Nothing else; the server signs nothing.
+OPAQUE server setup (OPRF seed, AKE keys) in KMS, separate from the database. Nothing else; the server signs nothing. Rotated without users noticing, as in Section 4.12.
 
 ### Server-stored user record
 
@@ -264,6 +264,28 @@ For a user who lost the paper or wants to check it. Runs in a full extension tab
 3. Client computes `BIP39.encode(vk)` and displays the 24 words with the same offline-storage warning as registration. No copy button: clipboard managers keep history.
 4. Words are cleared from memory when the tab closes or after 60 seconds, whichever comes first.
 
+### 4.12 OPAQUE server setup rotation
+
+Every OPAQUE record is tied to the setup it was registered under: the client mixes a per-user key derived from the OPRF seed into its input, and the record authenticates the server's AKE public key. A new setup therefore cannot open existing records. Each user re-registers instead, silently, at their next login.
+
+What a leaked setup gives an attacker, which is why rotation is not an emergency:
+
+| Attacker has | Effect |
+|---|---|
+| Database only | Nothing: testing a password guess needs the OPRF key. |
+| Database and OPRF seed | Nothing practical: each guess also needs the 256-bit `account_secret`, which only the user's devices hold (Section 3). Plain OPAQUE, and SRP with the database alone, would allow offline guessing here. |
+| AKE private key | Can pose as the server in the handshake, but learns no password or key: the client never sends either, and a fake `wrapped_vk` doesn't decrypt under the real KEK. |
+
+Rotation, once a setup needs replacing:
+
+1. Generate a new setup and load it next to the old one; each has a version number. Add `setup_version` to the user record (it starts at 1 for everyone).
+2. `/login/start` answers with the setup of that user's `setup_version`. Unknown emails get a fake record under the current setup.
+3. After a successful login on an old version, the client immediately runs registration against the current setup with the same `opaque_input` (it has the password and `account_secret`), then `POST /register/rotate { registration_record }` with its session. The server replaces `opaque_record` and sets `setup_version` in one transaction. `wrapped_vk` is rewrapped under the new `export_key`'s KEK in the same request, since `export_key` changes with the record.
+4. Master password change and recovery already re-register, so they move the user to the current setup too.
+5. Retire the old setup once few users remain on it. Users who never log in again keep a record under the old setup, which the table above shows is harmless; if the old setup is retired before they return, they go through mnemonic recovery.
+
+Nothing changes for the user: they log in as normal. Not built in v1; the `setup_version` column and `/register/rotate` are added when a setup first needs replacing.
+
 ---
 
 ## 5. Extension architecture (Chrome MV3)
@@ -302,7 +324,7 @@ Permissions: `storage`, `alarms`; `host_permissions` for the API origin only. On
 
 - TLS 1.3 with X25519MLKEM768 offered and preferred at the reverse proxy in front of the server: nginx built with OpenSSL 3.5 or newer (or BoringSSL/AWS-LC), or Caddy. Verify the negotiated group from a real Chrome client after every infrastructure change; a proxy built against an older library silently falls back to plain X25519.
 - The server listens only on `127.0.0.1`, reachable by the proxy and nothing else. The proxy rate-limits requests to the auth endpoints per client (nginx `limit_req`).
-- OPAQUE server setup in KMS, backed up like a CA key: losing it makes every `wrapped_vk` undecryptable and forces every user through mnemonic recovery.
+- OPAQUE server setup in KMS, backed up like a CA key: losing it makes every `wrapped_vk` undecryptable and forces every user through mnemonic recovery. A leaked one is replaced by silent re-registration at each user's next login (Section 4.12).
 - KE1 counters incremented atomically per email, for unknown emails too.
 - All OPAQUE failures identical in timing and message; unknown emails answered with a fake record.
 - Recovery hash compared in constant time.
