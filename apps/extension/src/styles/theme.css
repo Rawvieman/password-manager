@@ -1,5 +1,5 @@
 /* Shared theme: Selora Tech's site (white, black, teal, Figtree, square corners). */
-@font-face { font-family: Figtree; src: url(figtree.woff2) format("woff2"); font-weight: 300 900; font-display: swap; }
+@font-face { font-family: Figtree; src: url(figtree.woff2) format("woff2"); font-weight: 300 900; font-display: block; } /* a local file: waiting for it beats a visible swap */
 
 /* Semantic tokens: components use these, never raw hex. */
 :root {
@@ -164,3 +164,8 @@ button.link { padding: 0; border: 0; background: none; text-decoration: underlin
 .segmented span { display: grid; place-items: center; height: 38px; font-size: 14px; }
 .segmented input:checked + span { background: var(--fg); color: var(--bg); }
 .segmented input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -4px; }
+
+/* moving between extension pages (Settings, Import, Export) crossfades instead of cutting */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+}

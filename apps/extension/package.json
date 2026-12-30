@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@password-manager/sdk": "workspace:*",
-    "@serenity-kit/opaque": "1.1.0"
+    "@serenity-kit/opaque": "1.1.0",
+    "openpgp": "6.4.0"
   }
 }

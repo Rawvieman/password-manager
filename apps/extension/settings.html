@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script src="/boot.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Settings · Password manager</title>
 <link rel="stylesheet" href="./src/styles/theme.css">
@@ -64,6 +65,11 @@
           <option value="0">Only when Chrome closes</option>
         </select>
         <p class="hint" id="lock-hint">Without use. The vault always locks when Chrome closes.</p>
+      </section>
+
+      <section class="group" aria-labelledby="h-data">
+        <h2 id="h-data">Your data</h2>
+        <p class="links"><a class="link" href="import.html">Import logins</a><a class="link" href="export.html">Export vault</a></p>
       </section>
 
       <div class="actions"><button class="btn" type="button" id="lock-now" hidden>Lock now</button></div>

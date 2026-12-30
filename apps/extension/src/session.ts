@@ -15,7 +15,8 @@ export class WrongPassword extends Error {}
 /** The vault key was rotated on another device: this browser has to set up again (Section 4.3). */
 export class NeedsSetup extends Error {}
 
-export async function unlock(password: string, key: SetupKey): Promise<Unlocked> {
+/** An OPAQUE login: a new session, not stored. Export uses it alone to check the master password. */
+export async function login(password: string, key: SetupKey): Promise<Unlocked> {
   const pre = await post<{ vk_epoch: number }>("/pre-login", { email: key.email });
   if (pre.vk_epoch > key.vkEpoch) throw new NeedsSetup();
 
@@ -41,11 +42,16 @@ export async function unlock(password: string, key: SetupKey): Promise<Unlocked>
     const vk = unwrapVaultKey(kek, fromBase64Url(s.wrapped_vk), uuidToBytes(s.user_id));
     const u: Unlocked = { vk: toBase64Url(vk), token: s.session_token, userId: s.user_id, lastUsed: Date.now() };
     vk.fill(0);
-    await chrome.storage.session.set({ unlocked: u });
-    await chrome.alarms.create("idle-check", { periodInMinutes: 1 });
     return u;
   } finally {
     ek.fill(0);
     kek.fill(0);
   }
+}
+
+export async function unlock(password: string, key: SetupKey): Promise<Unlocked> {
+  const u = await login(password, key);
+  await chrome.storage.session.set({ unlocked: u });
+  await chrome.alarms.create("idle-check", { periodInMinutes: 1 });
+  return u;
 }

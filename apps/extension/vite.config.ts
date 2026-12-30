@@ -8,6 +8,8 @@ export default defineConfig({
         setup: "setup.html",
         device: "device.html",
         settings: "settings.html",
+        import: "import.html",
+        export: "export.html",
         offscreen: "offscreen.html",
         background: "src/background.ts",
         content: "src/content.ts",

@@ -17,6 +17,7 @@
 
 .content { display: grid; align-content: center; gap: 24px; padding: 104px clamp(24px, 4vw, 56px) 48px; }
 .form { gap: 18px; }
+.content > .form { display: grid; } /* a form inside the content column, on Import and Export */
 .form > * { max-width: 520px; }
 .form input { font-size: 17px; min-height: 50px; }
 .with-toggle .btn { min-height: 50px; }
@@ -72,3 +73,26 @@ input[aria-invalid="true"] { animation: shake .32s ease-in-out; }
 .group select { justify-self: start; min-height: 44px; padding: 0 12px; border: 1px solid var(--field); border-radius: 0; background: var(--bg); color: var(--fg); font: inherit; }
 .group .segmented { max-width: 420px; }
 #setupkey { font-family: ui-monospace, Consolas, monospace; font-size: 14px; }
+
+/* Import and export */
+.top a.step { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.top a.step svg { width: 16px; height: 16px; margin-left: -4px; }
+.top a.step:hover { color: #fff; }
+.group .links { display: flex; flex-wrap: wrap; gap: 12px 28px; }
+.drop { position: relative; display: grid; justify-items: center; gap: 8px; padding: 40px 24px; border: 2px dashed var(--field); text-align: center; cursor: pointer; transition: border-color .15s, background-color .15s; }
+.drop:hover, .drop.over, .drop:focus-within { border-color: var(--fg); border-style: solid; background: var(--hover); }
+.drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.drop .drop-icon { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 4px; background: var(--accent); color: #000; }
+.drop .drop-icon svg { width: 22px; height: 22px; }
+.drop .muted { max-width: 40ch; font-size: 14px; }
+.note { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--muted); }
+.note svg { width: 16px; height: 16px; flex: none; }
+.warn { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-left: 3px solid var(--error); background: var(--hover); font-size: 15px; }
+.warn svg { width: 18px; height: 18px; flex: none; margin-top: 3px; color: var(--error); }
+.import-rows { max-height: 48vh; overflow: auto; border-top: 1px solid var(--rule); }
+.import-rows li { display: flex; align-items: center; gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--rule); }
+.import-rows li > svg { width: 18px; height: 18px; flex: none; }
+.import-rows .text { display: grid; flex: 1; min-width: 0; }
+.import-rows .text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-rows .skip .text { opacity: .55; }
+.why { flex: none; padding: 2px 8px; border: 1px solid var(--rule); font-size: 12px; color: var(--muted); }

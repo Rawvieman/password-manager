@@ -174,6 +174,9 @@ importers:
       '@serenity-kit/opaque':
         specifier: 1.1.0
         version: 1.1.0
+      openpgp:
+        specifier: 6.4.0
+        version: 6.4.0
     devDependencies:
       '@types/chrome':
         specifier: ^0.3.10
@@ -633,6 +636,9 @@ packages:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
 
+  eckey-utils@0.7.14:
+    resolution: {integrity: sha512-s/mENS+mMnJjDSydy0muBQQHMTWJ1nPe8EiphANZrf+lv/1u35aP9WvWHTWqCBJ21blNIurGF7UoLjtaOpoCFw==}
+
   esbuild@0.28.2:
     resolution: {integrity: sha512-HKVLS8dvII+xoKW9kmqxbRKrnWEXfJJr/FZhhJmiqIB0e053QNYFqOBouTMO/k5sID4MvCiUCvv8b9M4h32wIA==}
     engines: {node: '>=18'}
@@ -736,6 +742,15 @@ packages:
     engines: {node: '>=20'}
     cpu: [x64, arm64]
     os: [win32]
+
+  openpgp@6.4.0:
+    resolution: {integrity: sha512-QbokX1qx+g1ix+pxksSNIXnSQFkADeAA2LsbZ9xvfRn6N3Zryud/GU3G4TUCkaKSzV3sMXgyao+s5qfur3AoNw==}
+    engines: {node: '>= 18.0.0', typescript: '>= 5.0.0'}
+    peerDependencies:
+      '@openpgp/web-stream-tools': ~0.3.0
+    peerDependenciesMeta:
+      '@openpgp/web-stream-tools':
+        optional: true
 
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
@@ -1038,6 +1053,8 @@ snapshots:
 
   detect-libc@2.1.2: {}
 
+  eckey-utils@0.7.14: {}
+
   esbuild@0.28.2:
     optionalDependencies:
       '@esbuild/aix-ppc64': 0.28.2
@@ -1127,6 +1144,10 @@ snapshots:
 
   napi-windows-process-start-time@0.1.0:
     optional: true
+
+  openpgp@6.4.0:
+    dependencies:
+      eckey-utils: 0.7.14
 
   picocolors@1.1.1: {}
 

@@ -1,5 +1,5 @@
 // Settings, in a full tab (spec Section 4.3 "Paste"). The popup's rail opens it as the options page.
-import { LOCK_AFTER_DEFAULT, getUnlocked, lock } from "./session";
+import { LOCK_AFTER_DEFAULT, getUnlocked, lock } from "./lock";
 import { getSetupKey, saveSetupKey } from "./storage";
 import { $, PADLOCK, applyTheme, clearClipboardSoon, drawCells } from "./ui";
 

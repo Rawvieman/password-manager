@@ -76,3 +76,30 @@ export function scramble(el: HTMLElement, text: string, render: (s: string) => s
   };
   requestAnimationFrame(step);
 }
+
+/** "Show" buttons next to password fields: data-reveal names the field. */
+export function onReveal() {
+  document.addEventListener("click", (event) => {
+    const el = (event.target as Element).closest<HTMLButtonElement>("[data-reveal]");
+    if (!el) return;
+    const field = $<HTMLInputElement>(`#${el.dataset.reveal}`);
+    const shown = field.type === "password";
+    field.type = shown ? "text" : "password";
+    el.setAttribute("aria-pressed", String(shown));
+    el.textContent = shown ? "Hide" : "Show";
+  });
+}
+
+/** Runs `then` when the vault locks or unlocks in another page; other session keys (save offers) don't count. */
+export function whenUnlockChanges(then: () => void) {
+  chrome.storage.session.onChanged.addListener((changes) => {
+    if ("unlocked" in changes && !changes.unlocked.oldValue !== !changes.unlocked.newValue) then();
+  });
+}
+
+/** Closes this extension tab. window.close() only works on windows a script opened; this works on any. */
+export async function closeTab() {
+  const tab = await chrome.tabs.getCurrent();
+  if (tab?.id !== undefined) await chrome.tabs.remove(tab.id);
+  else window.close();
+}

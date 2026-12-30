@@ -333,6 +333,7 @@ function renderList() {
       <h2>Nothing here yet.</h2>
       <p class="muted">Add your first login to get started.</p>
       <button class="btn block" type="button" data-go="new">${icon("plus")}Add your first login</button>
+      <button class="link" type="button" data-go="import">Or import from another password manager</button>
     </div>`;
     return;
   }
@@ -605,6 +606,7 @@ async function go(where: string) {
   if (where === "trash-view") return renderTrash(), show("v-trash", $("#v-trash h1"));
   if (where === "setup") return void chrome.tabs.create({ url: chrome.runtime.getURL("setup.html") });
   if (where === "settings") return void chrome.runtime.openOptionsPage();
+  if (where === "import") return void chrome.tabs.create({ url: chrome.runtime.getURL("import.html") });
   if (where === "device") return void chrome.tabs.create({ url: chrome.runtime.getURL("device.html") });
   if (where === "lock") {
     const u = session;
