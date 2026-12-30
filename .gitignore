@@ -1,6 +1,7 @@
 # Rust
 target/
-
+# UI demo, kept locally for reference
+design/
 # Node / pnpm
 node_modules/
 dist/
