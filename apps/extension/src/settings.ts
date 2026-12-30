@@ -1,7 +1,7 @@
 // Settings, in a full tab (spec Section 4.3 "Paste"). The popup's rail opens it as the options page.
 import { LOCK_AFTER_DEFAULT, getUnlocked, lock } from "./session";
 import { getSetupKey, saveSetupKey } from "./storage";
-import { $, PADLOCK, applyTheme, drawCells } from "./ui";
+import { $, PADLOCK, applyTheme, clearClipboardSoon, drawCells } from "./ui";
 
 const keyInput = $<HTMLInputElement>("#setupkey");
 const showBtn = $<HTMLButtonElement>('[data-reveal="setupkey"]');
@@ -52,8 +52,8 @@ document.addEventListener("click", async (event) => {
     el.setAttribute("aria-pressed", "true");
     el.textContent = "Hide";
   } else if (el?.id === "copy-key") {
-    // ponytail: not cleared from the clipboard yet; the service worker's 30 s clear will cover this too
     await navigator.clipboard.writeText(keyInput.value);
+    await clearClipboardSoon();
     el.textContent = "Copied";
     setTimeout(() => (el.textContent = "Copy"), 1500);
   } else if (el?.id === "lock-now") {

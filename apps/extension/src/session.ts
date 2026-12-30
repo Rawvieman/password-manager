@@ -1,40 +1,19 @@
 // Unlock and lock, spec Section 4.2. The unlocked vault key lives in chrome.storage.session:
 // memory only, gone when the browser closes, and shared by the popup and every extension tab.
+// Checking and locking are in lock.ts, so the service worker doesn't load OPAQUE.
 import * as opaque from "@serenity-kit/opaque";
 import { fromBase64Url, toBase64Url, uuidToBytes } from "@password-manager/sdk/bytes";
 import { opaqueInput } from "@password-manager/sdk/key";
 import { deriveKek, unwrapVaultKey } from "@password-manager/sdk/wrap";
 import { post } from "./api";
+import type { Unlocked } from "./lock";
 import type { SetupKey } from "./storage";
 
-export interface Unlocked {
-  vk: string; // base64url
-  token: string;
-  userId: string;
-  lastUsed: number;
-}
+export * from "./lock";
 
 export class WrongPassword extends Error {}
 /** The vault key was rotated on another device: this browser has to set up again (Section 4.3). */
 export class NeedsSetup extends Error {}
-
-// ponytail: idle lock checked when a page opens; a service-worker alarm can lock exactly on time later
-/** Minutes without use before locking, changed in Settings; 0 locks only when Chrome closes. */
-export const LOCK_AFTER_DEFAULT = 15;
-
-export async function getUnlocked(): Promise<Unlocked | undefined> {
-  const { unlocked } = await chrome.storage.session.get("unlocked");
-  const u = unlocked as Unlocked | undefined;
-  const { lockAfter } = await chrome.storage.local.get("lockAfter");
-  const minutes = typeof lockAfter === "number" ? lockAfter : LOCK_AFTER_DEFAULT;
-  if (u && minutes && Date.now() - u.lastUsed > minutes * 60_000) {
-    await lock(u);
-    return undefined;
-  }
-  return u;
-}
-
-export const touch = (u: Unlocked) => chrome.storage.session.set({ unlocked: { ...u, lastUsed: Date.now() } });
 
 export async function unlock(password: string, key: SetupKey): Promise<Unlocked> {
   const pre = await post<{ vk_epoch: number }>("/pre-login", { email: key.email });
@@ -63,15 +42,10 @@ export async function unlock(password: string, key: SetupKey): Promise<Unlocked>
     const u: Unlocked = { vk: toBase64Url(vk), token: s.session_token, userId: s.user_id, lastUsed: Date.now() };
     vk.fill(0);
     await chrome.storage.session.set({ unlocked: u });
+    await chrome.alarms.create("idle-check", { periodInMinutes: 1 });
     return u;
   } finally {
     ek.fill(0);
     kek.fill(0);
   }
-}
-
-/** Forgets the key here and ends the session on the server. */
-export async function lock(u?: Unlocked) {
-  await chrome.storage.session.remove("unlocked");
-  if (u) await post("/logout", {}, u.token).catch(() => {}); // offline or already expired: nothing to undo
 }

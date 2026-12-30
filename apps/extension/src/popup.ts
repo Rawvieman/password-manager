@@ -4,7 +4,7 @@ import type { Item } from "@password-manager/sdk/item";
 import { ApiError } from "./api";
 import { NeedsSetup, WrongPassword, getUnlocked, lock, touch, unlock, type Unlocked } from "./session";
 import { getSetupKey, type SetupKey } from "./storage";
-import { $, PADLOCK, clearError, drawCells, esc, fieldError, scramble, transition } from "./ui";
+import { $, PADLOCK, clearClipboardSoon, clearError, drawCells, esc, fieldError, scramble, transition } from "./ui";
 import { pull, save, type Entry } from "./vault";
 
 const $$ = <T extends HTMLElement = HTMLElement>(selector: string) => [...document.querySelectorAll<T>(selector)];
@@ -386,14 +386,14 @@ function setEye(button: HTMLElement, shown: boolean) {
   button.innerHTML = icon(shown ? "eye-off" : "eye");
 }
 
-// ponytail: the clipboard isn't cleared after 30 s yet; that needs the service worker, because the popup closes
 async function copy(label: string, value: string, button?: HTMLElement) {
   try {
     await navigator.clipboard.writeText(value);
+    await clearClipboardSoon();
   } catch {
     return toast("Couldn't copy. Click inside the popup and try again.");
   }
-  toast(`${label} copied`);
+  toast(`${label} copied · clears in 30 s`);
   if (!button) return;
   const html = button.innerHTML;
   button.innerHTML = icon("check");

@@ -4,6 +4,9 @@ export const $ = <T extends HTMLElement = HTMLElement>(selector: string, el: Par
   el.querySelector<T>(selector)!;
 export const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+/** The service worker empties the clipboard in 30 s (the shortest alarm Chrome allows), even if the popup has closed. */
+export const clearClipboardSoon = () => chrome.alarms.create("clear-clipboard", { delayInMinutes: 0.5 });
+
 // Theme: "system" (the default), "light" or "dark".
 const media = matchMedia("(prefers-color-scheme: dark)");
 export function applyTheme() {
