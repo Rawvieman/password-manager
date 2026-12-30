@@ -5,14 +5,13 @@ use opaque_ke::{
     CredentialFinalization, CredentialRequest, ServerLogin, ServerLoginParameters,
     ServerRegistration,
 };
-use rand::RngCore;
 use rand::rngs::OsRng;
 use serde::{Deserialize, Serialize};
 use server::Suite;
-use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::session;
 use crate::throttle;
 use crate::types::{ApiError, Base64, Email, internal};
 
@@ -141,15 +140,7 @@ pub async fn login_finish(
         .finish(ke3, ServerLoginParameters::default())
         .map_err(|_| StatusCode::UNAUTHORIZED)?;
 
-    sqlx::query("DELETE FROM sessions WHERE expires_at < now()")
-        .execute(&app.db)
-        .await
-        .map_err(internal)?;
-
-    let mut token = [0u8; 32];
-    OsRng.fill_bytes(&mut token);
-    sqlx::query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '24 hours')").bind(Sha256::digest(token).as_slice()).bind(user_id).execute(&app.db).await.map_err(internal)?;
-
+    let session_token = session::create(&app.db, user_id).await?;
     let (wrapped_vk, vk_epoch): (Vec<u8>, i32) =
         sqlx::query_as("SELECT wrapped_vk, vk_epoch FROM users WHERE user_id = $1")
             .bind(user_id)
@@ -158,7 +149,7 @@ pub async fn login_finish(
             .map_err(internal)?;
 
     Ok(Json(LoginFinishResponse {
-        session_token: URL_SAFE_NO_PAD.encode(token),
+        session_token,
         user_id,
         wrapped_vk: URL_SAFE_NO_PAD.encode(wrapped_vk),
         vk_epoch,

@@ -3,7 +3,9 @@ use axum::{
     http::{StatusCode, header::AUTHORIZATION, request::Parts},
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use rand::{RngCore, rngs::OsRng};
 use sha2::{Digest, Sha256};
+use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -60,4 +62,16 @@ pub async fn logout(
         .await
         .map_err(internal)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn create(db: &PgPool, user_id: Uuid) -> Result<String, StatusCode> {
+    sqlx::query("DELETE FROM sessions WHERE expires_at < now()")
+        .execute(db)
+        .await
+        .map_err(internal)?;
+    let mut token = [0u8; 32];
+    OsRng.fill_bytes(&mut token);
+    sqlx::query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '24 hours')").bind(Sha256::digest(token).as_slice()).bind(user_id).execute(db).await.map_err(internal)?;
+
+    Ok(URL_SAFE_NO_PAD.encode(token))
 }

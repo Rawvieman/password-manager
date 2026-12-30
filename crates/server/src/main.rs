@@ -8,6 +8,7 @@ use server::Suite;
 use sqlx::PgPool;
 use std::sync::Arc;
 
+mod device_keys;
 mod items;
 mod login;
 mod register;
@@ -41,6 +42,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/logout", post(session::logout))
         .route("/items", get(items::pull))
         .route("/items/{item_id}", put(items::push))
+        .route("/device-keys", post(device_keys::enroll))
+        .route("/device-keys/open", post(device_keys::open))
+        .route("/device-keys/forget", post(device_keys::forget))
         .with_state(AppState {
             db,
             opaque: Arc::new(setup),
