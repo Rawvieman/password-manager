@@ -96,3 +96,26 @@ input[aria-invalid="true"] { animation: shake .32s ease-in-out; }
 .import-rows .text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .import-rows .skip .text { opacity: .55; }
 .why { flex: none; padding: 2px 8px; border: 1px solid var(--rule); font-size: 12px; color: var(--muted); }
+
+/* Password health: the panel stays put while the list scrolls; each problem opens to show its logins */
+.health .step-view:not([hidden]) { align-items: start; }
+.health .hero { position: sticky; top: 0; height: 100vh; }
+.health .content { align-content: start; }
+.issues { border-bottom: 1px solid var(--rule); }
+.issue { border-top: 1px solid var(--rule); }
+.issue > summary { display: flex; align-items: center; gap: 16px; padding: 16px 12px; cursor: pointer; list-style: none; }
+.issue > summary::-webkit-details-marker { display: none; }
+.issue > summary:hover { background: var(--hover, rgba(127, 127, 127, .08)); }
+.issue > summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: 0 4px 4px 0; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .15s; }
+.issue[open] > summary::after { transform: rotate(225deg); margin: 4px 4px 0 0; }
+.issue .text { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.issue .text > *, .health-rows .text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.issue .count { flex: none; min-width: 32px; padding: 2px 8px; text-align: center; background: var(--fg); color: var(--bg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.issue-body { padding: 0 0 12px 12px; }
+.issue.sub { border-top-color: transparent; }
+.issue.sub > summary { padding: 10px 12px; }
+.health-rows { margin: 0 0 8px 12px; }
+.health-rows li { display: flex; align-items: center; gap: 16px; padding: 10px 12px; border-top: 1px solid var(--rule); }
+.health-rows .text { display: grid; flex: 1; min-width: 0; }
+.health-rows .link { flex: none; }
+@media (prefers-reduced-motion: reduce) { .issue > summary::after { transition: none; } }

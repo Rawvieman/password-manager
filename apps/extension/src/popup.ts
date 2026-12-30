@@ -601,6 +601,7 @@ async function go(where: string) {
   if (where === "trash-view") return renderTrash(), show("v-trash", $("#v-trash h1"));
   if (where === "setup") return void chrome.tabs.create({ url: chrome.runtime.getURL("setup.html") });
   if (where === "settings") return void chrome.runtime.openOptionsPage();
+  if (where === "health") return void chrome.tabs.create({ url: chrome.runtime.getURL("health.html") });
   if (where === "import") return void chrome.tabs.create({ url: chrome.runtime.getURL("import.html") });
   if (where === "device") return void chrome.tabs.create({ url: chrome.runtime.getURL("device.html") });
   if (where === "lock") {
