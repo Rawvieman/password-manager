@@ -10,6 +10,7 @@ import {
 } from "../src/key.js";
 import { fromBase64Url, toBase64Url } from "../src/bytes.js";
 import { deriveKek, wrapVaultKey, unwrapVaultKey } from "../src/wrap.js";
+import { decryptItem, encryptItem } from "../src/item.js";
 
 const post = (path: string, body: unknown) =>
   fetch(`http://127.0.0.1:3000${path}`, {
@@ -126,6 +127,92 @@ assert.deepEqual(
     uuidBytes(session.user_id),
   ),
   vk,
+);
+
+// items: push, pull, conflicts, delete
+const token = session.session_token;
+const call = (method: string, path: string, body?: unknown) =>
+  fetch(`http://127.0.0.1:3000${path}`, {
+    method,
+    headers: {
+      authorization: `Bearer ${token}`,
+      ...(body ? { "content-type": "application/json" } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+const itemId = crypto.randomUUID();
+const ref = (version: number) => ({
+  userId: uuidBytes(userId),
+  itemId: uuidBytes(itemId),
+  version,
+});
+const push = (version: number, secret: string, deleted = false) =>
+  call("PUT", `/items/${itemId}`, {
+    version,
+    deleted,
+    blob: toBase64Url(
+      encryptItem(vk, ref(version), {
+        name: "Bank",
+        username: "alice",
+        password: secret,
+        urls: ["https://bank.example"],
+        notes: "",
+        updated_at: Date.now(),
+      }),
+    ),
+  });
+type Pulled = {
+  item_id: string;
+  version: number;
+  blob: string;
+  deleted: boolean;
+  server_seq: number;
+};
+const pull = async (since = 0) =>
+  (await (await call("GET", `/items?since=${since}`)).json()) as Pulled[];
+
+assert.equal((await push(1, "one")).status, 204, "new item");
+const [first] = await pull();
+assert.equal(
+  decryptItem(vk, ref(1), fromBase64Url(first.blob)).password,
+  "one",
+);
+
+const stale = await push(1, "stale");
+assert.equal(stale.status, 409, "same version twice");
+assert.equal((await stale.json()).version, 1);
+assert.equal((await push(3, "skip")).status, 409, "skipped version");
+assert.equal((await push(2, "two")).status, 204);
+
+const changed = await pull(first.server_seq);
+assert.deepEqual(
+  changed.map((i) => i.version),
+  [2],
+  "pull returns only newer writes",
+);
+
+assert.equal((await push(3, "two", true)).status, 204, "delete");
+const [tombstone] = await pull(changed[0].server_seq);
+assert.equal(tombstone.deleted, true);
+assert.equal(
+  decryptItem(vk, ref(3), fromBase64Url(tombstone.blob)).password,
+  "two",
+  "blob kept for trash",
+);
+
+const pushes = await Promise.all(
+  Array.from({ length: 8 }, (_, i) => push(4, `race ${i}`)),
+);
+assert.equal(
+  pushes.filter((r) => r.status === 204).length,
+  1,
+  "one concurrent push wins",
+);
+
+assert.equal(
+  (await fetch("http://127.0.0.1:3000/items")).status,
+  401,
+  "pull needs a session",
 );
 
 // a login_id works once

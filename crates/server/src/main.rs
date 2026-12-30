@@ -1,6 +1,6 @@
 use axum::{
     Router,
-    routing::{get, post},
+    routing::{get, post, put},
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use opaque_ke::ServerSetup;
@@ -8,6 +8,7 @@ use server::Suite;
 use sqlx::PgPool;
 use std::sync::Arc;
 
+mod items;
 mod login;
 mod register;
 mod session;
@@ -38,6 +39,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/login/start", post(login::login_start))
         .route("/login/finish", post(login::login_finish))
         .route("/logout", post(session::logout))
+        .route("/items", get(items::pull))
+        .route("/items/{item_id}", put(items::push))
         .with_state(AppState {
             db,
             opaque: Arc::new(setup),

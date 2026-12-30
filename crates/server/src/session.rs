@@ -12,7 +12,6 @@ use crate::types::internal;
 /// A logged-in user. Add `session: Session` to a handler's arguments and the
 /// handler only runs for requests with a valid, unexpired bearer token.
 pub struct Session {
-    #[expect(dead_code, reason = "read by the items endpoints in step 3")]
     pub user_id: Uuid,
     token_hash: Vec<u8>,
 }
