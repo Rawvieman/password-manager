@@ -129,7 +129,7 @@ All cryptography runs in the client. The server receives OPAQUE messages, cipher
 
 **Re-authenticated requests.** Password change (4.8) and vault key rotation (4.10) are not accepted on a bearer token alone. The client starts an OPAQUE login with the current password, and the final request carries the login's KE3 together with the change. The server applies the change only if KE3 verifies, in the same transaction. A stolen session token therefore cannot replace `opaque_record` or `wrapped_vk`.
 
-**Login throttling.** The server counts OPAQUE KE1 initiations per email, known or not (not failures, which the server cannot see). After 10 in 15 minutes, each further KE1 is refused with `429` and a `Retry-After` that doubles per attempt, up to 5 minutes. A per-IP limit of 30 KE1 per minute applies on top. Delays rather than hard locks, so someone who knows a user's email cannot lock them out for hours. Online guessing without the device's `account_secret` is a 256-bit search anyway; the throttle only matters for a stolen device.
+**Login throttling.** The server counts OPAQUE KE1 initiations per email, known or not (not failures, which the server cannot see). After 10 in 15 minutes, each further KE1 is refused with `429` and a `Retry-After` that doubles per attempt, up to 5 minutes. No per-IP counting: spraying one password across many emails still needs each user's `account_secret`, so it adds no protection, and it misfires behind shared IPs (offices, carrier NAT). Floods are the proxy's job (nginx `limit_req` on the auth endpoints). Delays rather than hard locks, so someone who knows a user's email cannot lock them out for hours. Online guessing without the device's `account_secret` is a 256-bit search anyway; the throttle only matters for a stolen device.
 
 ### 4.1 Registration
 
@@ -179,7 +179,7 @@ Why a malicious server cannot win: N commits to `pk` and `n_n` before anyone see
 
 Why typing instead of clicking Approve: a pairing started by an attacker shows its code on the attacker's screen, so the user has nothing to type and cannot approve it by reflex. Even a successful attacker gets only `account_secret`, which still needs the password and goes through the throttle.
 
-Limits: 5 `/pair/start` per email per hour, plus a per-IP limit. Rows expire after 10 minutes.
+Limits: 5 `/pair/start` per email per hour, plus the proxy's request-rate limit. Rows expire after 10 minutes.
 
 ### 4.4 Lock
 
@@ -285,9 +285,10 @@ Permissions: `storage`, `alarms`; `host_permissions` for the API origin only. On
 
 ## 7. Operational requirements
 
-- TLS 1.3 with X25519MLKEM768 offered and preferred at whatever terminates TLS: the server itself via `rustls`, or a proxy or CDN in front of it. Verify the negotiated group from a real Chrome client after every infrastructure change.
+- TLS 1.3 with X25519MLKEM768 offered and preferred at the reverse proxy in front of the server: nginx built with OpenSSL 3.5 or newer (or BoringSSL/AWS-LC), or Caddy. Verify the negotiated group from a real Chrome client after every infrastructure change; a proxy built against an older library silently falls back to plain X25519.
+- The server listens only on `127.0.0.1`, reachable by the proxy and nothing else. The proxy rate-limits requests to the auth endpoints per client (nginx `limit_req`).
 - OPAQUE server setup in KMS, backed up like a CA key: losing it makes every `wrapped_vk` undecryptable and forces every user through mnemonic recovery.
-- KE1 counters incremented atomically, per email and per IP, for unknown emails too.
+- KE1 counters incremented atomically per email, for unknown emails too.
 - All OPAQUE failures identical in timing and message; unknown emails answered with a fake record.
 - Recovery hash compared in constant time.
 - Item blobs capped at 8 KiB; vault capped at 5,000 items per user. The rotation request in Section 4.10 is bounded by these caps at 40 MB.
@@ -334,13 +335,13 @@ Permissions: `storage`, `alarms`; `host_permissions` for the API origin only. On
 
 | Layer | Choice |
 |---|---|
-| Server | Rust, Axum, Tokio, `sqlx` + PostgreSQL, `rustls` with X25519MLKEM768 |
+| Server | Rust, Axum, Tokio, `sqlx` + PostgreSQL, plain HTTP on `127.0.0.1` behind nginx terminating TLS with X25519MLKEM768 |
 | Extension | Vite + `@crxjs/vite-plugin` + React + TypeScript, Manifest V3 |
 | Client SDK | TypeScript package, shared by the extension and any future web client |
 
 ### Cryptography libraries
 
-Rust: `opaque-ke` 4.0 (pinned to the version `@serenity-kit/opaque` is built from), `sha2` and `subtle` (recovery hash check), `rustls` with a crypto provider that supports X25519MLKEM768, `zeroize`, `thiserror`, `tracing`.
+Rust: `opaque-ke` 4.0 (pinned to the version `@serenity-kit/opaque` is built from), `sha2` and `subtle` (recovery hash check), `rustls` (TLS to a remote database), `zeroize`, `thiserror`, `tracing`.
 
 TypeScript: `@serenity-kit/opaque` 1.1.0, `@noble/ciphers`, `@noble/hashes`, `@scure/bip39`, `@noble/post-quantum` 0.8 (`ml_kem768_x25519`, i.e. X-Wing, for pairing only; its readme calls it auditable but claims no audit, so pin the version).
 
@@ -388,7 +389,7 @@ Job 3 is the gate.
 
 0. OPAQUE spike: a Rust CLI for the server half and a TypeScript script that drives it through registration, login, and a wrong-password login. Proves `opaque-ke` and `@serenity-kit/opaque` agree on the wire and that `export_key` is stable, before anything else is built.
 1. `packages/sdk` crypto: `vk`, mnemonic, `account_secret` and `opaque_input`, wrap/unwrap, `encryptItem`/`decryptItem`, recovery token. Unit tests with fixed keys.
-2. `server`: OPAQUE register/unlock, `/prelogin`, KE1 throttling, bearer sessions, re-authenticated requests, `wrapped_vk` + `recovery_hash` storage. Hybrid post-quantum TLS from the first endpoint. Spike becomes the integration test.
+2. `server`: OPAQUE register/unlock, `/prelogin`, KE1 throttling, bearer sessions, re-authenticated requests, `wrapped_vk` + `recovery_hash` storage. Hybrid post-quantum TLS at the proxy from the first deployment. Spike becomes the integration test.
 3. Items endpoints with `version` and `server_seq`. Integration test for the conflict path.
 4. `apps/extension`: full-tab page for registration and new-device setup (setup-key sync, paste, mnemonic), popup for unlock/lock, vault list, add/edit/delete, generator, sync.
 5. Content script + autofill.

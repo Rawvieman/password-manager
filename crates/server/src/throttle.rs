@@ -12,7 +12,25 @@ pub async fn check(db: &PgPool, email: &str) -> Result<(), ApiError> {
         .await
         .map_err(internal)?;
 
-    let (count, since_last): (i64, f64) = sqlx::query_as("SELECT count(*), COALESCE(EXTRACT(EPOCH FROM now() - max(created_at)), 0)::float8 FROM ke1_attempts WHERE email = $1").bind(email).fetch_one(db).await.map_err(internal)?;
+    let mut tx = db.begin().await.map_err(internal)?;
+
+    // One check at a time per email, until the transaction ends, so two requests
+    // arriving together can't both read the same count.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(email)
+        .execute(&mut *tx)
+        .await
+        .map_err(internal)?;
+
+    let (count, since_last): (i64, f64) = sqlx::query_as(
+        "SELECT count(*), COALESCE(EXTRACT(EPOCH FROM now() - max(created_at)), 0)::float8
+         FROM ke1_attempts
+         WHERE email = $1 AND created_at > now() - interval '15 minutes'",
+    )
+    .bind(email)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(internal)?;
 
     if count >= FREE_ATTEMPTS {
         let delay = 2f64
@@ -25,8 +43,9 @@ pub async fn check(db: &PgPool, email: &str) -> Result<(), ApiError> {
 
     sqlx::query("INSERT INTO ke1_attempts (email) VALUES ($1)")
         .bind(email)
-        .execute(db)
+        .execute(&mut *tx)
         .await
         .map_err(internal)?;
+    tx.commit().await.map_err(internal)?;
     Ok(())
 }

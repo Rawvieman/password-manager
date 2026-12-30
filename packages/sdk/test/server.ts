@@ -187,7 +187,17 @@ assert.equal(
 const target = `throttled-${crypto.randomUUID()}@example.com`;
 const ke1 = () => opaque.client.startLogin({ password: "x" }).startLoginRequest;
 const attempt = () => post("/login/start", { email: target, ke1: ke1() });
-
+const raceEmail = `race-${crypto.randomUUID()}@example.com`;
+const raced = await Promise.all(
+  Array.from({ length: 12 }, () =>
+    post("/login/start", { email: raceEmail, ke1: ke1() }),
+  ),
+);
+assert.equal(
+  raced.filter((r) => r.status === 200).length,
+  10,
+  "concurrent attempts",
+);
 for (let i = 0; i < 10; i++)
   assert.equal((await attempt()).status, 200, `free attempt ${i + 1}`);
 const limited = await attempt();
