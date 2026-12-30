@@ -141,6 +141,9 @@ async function guard<T>(work: () => Promise<T>): Promise<T | undefined> {
     return await work();
   } catch (e) {
     if ((e instanceof ApiError && e.status === 401) || /: 401$/.test(String((e as Error).message))) {
+      // sessions last 24 hours; with "Stay unlocked" a new one comes from this browser's saved key
+      await chrome.storage.session.remove("unlocked");
+      if (await getUnlocked()) return void location.reload();
       await lock();
       session = undefined;
       showLocked("Your session ended. Unlock to keep going.");

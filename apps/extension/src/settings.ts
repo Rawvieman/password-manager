@@ -1,5 +1,5 @@
 // Settings, in a full tab (spec Section 4.3 "Paste"). The popup's rail opens it as the options page.
-import { LOCK_AFTER_DEFAULT, getUnlocked, lock } from "./lock";
+import { LOCK_AFTER_DEFAULT, enrollStay, forgetStay, getUnlocked, lock } from "./lock";
 import { getSetupKey, saveSetupKey } from "./storage";
 import { $, PADLOCK, applyTheme, clearClipboardSoon, drawCells } from "./ui";
 
@@ -24,8 +24,13 @@ async function render() {
   keyInput.value = unlocked ? key.accountSecret : "";
   if (!unlocked) hideKey();
   $<HTMLInputElement>("#sync").checked = !!(await chrome.storage.sync.get("setupKey")).setupKey;
-  const { lockAfter } = await chrome.storage.local.get("lockAfter");
+  const { lockAfter, stayUnlocked } = await chrome.storage.local.get(["lockAfter", "stayUnlocked"]);
   $<HTMLSelectElement>("#lock-after").value = String(typeof lockAfter === "number" ? lockAfter : LOCK_AFTER_DEFAULT);
+  $<HTMLInputElement>("#stay").checked = !!stayUnlocked;
+  $<HTMLSelectElement>("#lock-after").disabled = !!stayUnlocked;
+  $("#lock-hint").textContent = stayUnlocked
+    ? "Off while Stay unlocked is on. Lock from the popup when you step away."
+    : "Without use. The vault always locks when Chrome closes.";
 }
 
 $<HTMLInputElement>(`input[name="theme"][value="${localStorage.getItem("theme") ?? "system"}"]`).checked = true;
@@ -37,6 +42,13 @@ document.addEventListener("change", async (event) => {
     applyTheme();
   } else if (el.id === "lock-after") {
     await chrome.storage.local.set({ lockAfter: Number(el.value) });
+  } else if (el.id === "stay") {
+    await chrome.storage.local.set({ stayUnlocked: el.checked });
+    const u = await getUnlocked();
+    // on: takes effect now if unlocked, else at the next unlock
+    if (el.checked && u) await enrollStay(u).catch((e) => (console.error(e), (el.checked = false), chrome.storage.local.set({ stayUnlocked: false })));
+    if (!el.checked) await forgetStay();
+    await render();
   } else if (el.id === "sync") {
     const key = await getSetupKey();
     if (key) await saveSetupKey(key, el.checked);

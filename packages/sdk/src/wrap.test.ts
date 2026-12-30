@@ -56,3 +56,14 @@ test("wrong lengths are rejected", () => {
   assert.throws(() => wrapVaultKey(kek, new Uint8Array(31), alice));
   assert.throws(() => wrapVaultKey(kek, vk, new Uint8Array(15)));
 });
+
+test("a device copy opens only with its key, and isn't a password wrap", async () => {
+  const { wrapForDevice, unwrapForDevice } = await import("./wrap.js");
+  const randomBytes = (n: number) => crypto.getRandomValues(new Uint8Array(n));
+  const vk = randomBytes(32), key = randomBytes(32), user = randomBytes(16);
+  const saved = wrapForDevice(key, vk, user);
+  assert.deepEqual(unwrapForDevice(key, saved, user), vk);
+  assert.throws(() => unwrapForDevice(randomBytes(32), saved, user));
+  assert.throws(() => unwrapForDevice(key, saved, randomBytes(16)));
+  assert.throws(() => unwrapVaultKey(key, saved, user)); // different associated data
+});

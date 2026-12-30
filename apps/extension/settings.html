@@ -57,6 +57,10 @@
 
       <section class="group">
         <h2><label for="lock-after">Lock after</label></h2>
+        <label class="check">
+          <input type="checkbox" id="stay" aria-describedby="stay-hint">
+          <span><b>Stay unlocked on this device.</b> <span class="muted" id="stay-hint">No master password after Chrome restarts, until you lock. Anyone who can use this computer's Chrome can open your vault.</span></span>
+        </label>
         <select id="lock-after" aria-describedby="lock-hint">
           <option value="1">1 minute</option>
           <option value="5">5 minutes</option>

@@ -6,7 +6,7 @@ import { fromBase64Url, toBase64Url, uuidToBytes } from "@password-manager/sdk/b
 import { opaqueInput } from "@password-manager/sdk/key";
 import { deriveKek, unwrapVaultKey } from "@password-manager/sdk/wrap";
 import { post } from "./api";
-import type { Unlocked } from "./lock";
+import { enrollStay, type Unlocked } from "./lock";
 import type { SetupKey } from "./storage";
 
 export * from "./lock";
@@ -53,5 +53,7 @@ export async function unlock(password: string, key: SetupKey): Promise<Unlocked>
   const u = await login(password, key);
   await chrome.storage.session.set({ unlocked: u });
   await chrome.alarms.create("idle-check", { periodInMinutes: 1 });
+  const { stayUnlocked } = await chrome.storage.local.get("stayUnlocked");
+  if (stayUnlocked) await enrollStay(u).catch((e) => console.error("stay unlocked:", e)); // unlocked anyway
   return u;
 }

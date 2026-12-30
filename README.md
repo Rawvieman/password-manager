@@ -85,7 +85,7 @@ The rule this table enforces: every secret that protects the vault reaches the s
 
 `account_secret` is stored unencrypted in `chrome.storage.local`, because unlock needs it before anything can be decrypted. On its own it unlocks nothing: the password is still required, and every password guess still goes through the server.
 
-No PIN. A vault unlock is one act per session, so the master password alone gates it. A device-local quick-unlock PIN is reserved for v2.
+No PIN. A vault unlock is one act per session, so the master password alone gates it, unless the user turns on "Stay unlocked on this device" (Section 4.4.1). A device-local quick-unlock PIN is reserved for v2.
 
 ### Per item
 
@@ -118,6 +118,8 @@ created_at
 Items table: `item_id, user_id, version, blob, deleted, server_seq`. `server_seq` is a per-user monotonic counter bumped on every write; it is the sync cursor.
 
 Sessions: random 32-byte bearer tokens, stored as SHA-256, expiring 24 h after login.
+
+Device keys table: `token_hash, user_id, key, last_used`. One row per browser with "Stay unlocked" on (Section 4.4.1): a random 32-byte key, found by the SHA-256 of a random 32-byte device token. Deleted on lock, when the setting is turned off, or after 30 days unused.
 
 Pairings table: `pair_id, user_id, commit, n_o, pk, n_n, ct, box, created_at`. Opaque bytes to the server; rows are deleted on delivery or after 10 minutes.
 
@@ -184,6 +186,17 @@ Limits: 5 `/pair/start` per email per hour, plus the proxy's request-rate limit.
 ### 4.4 Lock
 
 Call `POST /logout` to revoke the session token (best effort; it also expires on its own), then clear `chrome.storage.session`. Triggered by: user action, `chrome.alarms` idle timer (default 15 min, configurable), browser exit (automatic). Locked state holds only the ciphertext cache and `account_secret` in `chrome.storage.local`.
+
+#### 4.4.1 Stay unlocked on this device
+
+A setting, off by default, for users who prefer Proton Pass's behaviour of not asking for the password after Chrome restarts.
+
+1. On unlock with the setting on, the client generates a random 32-byte `device_key` and a random 32-byte `device_token`, stores `token` and `nonce(24) ‖ AEAD(device_key, nonce, vk, ad = "pm/vk-device/v1" ‖ user_id)` in `chrome.storage.local`, and sends `POST /device-keys { token, key }` with its session. The server stores `SHA-256(token)`, `user_id` and `key`. The client zeros `device_key`.
+2. When `chrome.storage.session` has no `vk` (after a restart, or a session that expired after 24 h), the client sends `POST /device-keys/open { token }`. The server returns `key`, a new session token and `user_id`, and updates `last_used`. The client decrypts `vk` and carries on as if unlocked.
+3. Lock, or turning the setting off, sends `POST /device-keys/forget { token }` and deletes the local copy. With the setting on, the next password unlock saves a new pair. A `401` from `open` (forgotten, or unused for 30 days) deletes the local copy, so the password is asked for.
+4. While it's on, the idle timer doesn't lock.
+
+Neither half opens the vault alone: the server has `key` but never sees the encrypted `vk`, and the device has the encrypted `vk` but not `key`. The local copy is under a random key, not the password, so there is nothing to guess offline. The cost, shown next to the setting: anyone who can use the browser profile while the device key is valid can open the vault, as with Proton Pass without a PIN. Changing the master password, recovery, and vault key rotation must delete every device key for the user.
 
 ### 4.5 Sync
 
@@ -262,7 +275,7 @@ For a user who lost the paper or wants to check it. Runs in a full extension tab
 | Service worker | nothing in variables | Reads `vk` from `chrome.storage.session` on each request. Sync, item encrypt/decrypt, autofill matching, lock alarm. May be killed and restarted at any time; all state is in storage. |
 | Content script | nothing | Form detection, in-field icon, fill on instruction, a submitted form's two fields for the save prompt. Isolated world; no access to `vk` or `account_secret`. |
 | `chrome.storage.session` | `vk`, session token, cursor | Memory-only. Cleared on lock and on browser exit. |
-| `chrome.storage.local` | item ciphertext cache, highest seen version per item, `account_secret` and its `vk_epoch`, email, settings | Survives restart. Useless without the password (Section 3). |
+| `chrome.storage.local` | item ciphertext cache, highest seen version per item, `account_secret` and its `vk_epoch`, email, settings; with "Stay unlocked" on, the device token and `vk` encrypted under the device key | Survives restart. Useless without the password (Section 3), or with "Stay unlocked" on, without the server's device key (Section 4.4.1). |
 | `chrome.storage.sync` | `account_secret`, its `vk_epoch`, and email, if setup-key sync is on | Synced by Chrome to the user's other browsers. Nothing else goes here. |
 
 Message passing between contexts uses `chrome.runtime.sendMessage`. The service worker validates `sender.id` equals the extension's own id on every message. For autofill it uses `sender.origin`, `sender.tab.id`, and `sender.frameId` from Chrome, never values from the message body (Section 4.6).
