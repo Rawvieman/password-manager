@@ -144,6 +144,8 @@ async function guard<T>(work: () => Promise<T>): Promise<T | undefined> {
 
 function showLocked(notice = "") {
   current = editing = null;
+  setBusy(false);
+  $<HTMLInputElement>("#master").value = "";
   entries = [];
   $("#lock-cells").classList.remove("open");
   $("#lock-notice").textContent = notice;
@@ -192,19 +194,19 @@ $("#unlock-form").addEventListener("submit", async (event) => {
     nudge(master.closest<HTMLElement>(".with-toggle")!, "shake");
     return void fieldError(master, message).focus();
   }
-  master.value = "";
-  setBusy(false);
-  // the shackle opens, then the lock screen lifts away
-  if (!reducedMotion()) {
+  // the form stays as it is until the vault is on screen; then the shackle opens and the lock screen lifts away
+  if (await openVault(true)) return;
+  setBusy(false); // couldn't load the vault: the password stays, so Unlock can be pressed again
+});
+
+async function openVault(animate: boolean): Promise<boolean> {
+  const got = await guard(() => pull(session!));
+  if (!got) return false;
+  if (animate && !reducedMotion()) {
+    $("#lock-cells").classList.remove("busy");
     $("#lock-cells").classList.add("open");
     await sleep(380);
   }
-  await openVault(true);
-});
-
-async function openVault(animate: boolean) {
-  const got = await guard(() => pull(session!));
-  if (!got) return;
   entries = got.entries;
   if (got.unreadable) console.warn(`${got.unreadable} items couldn't be decrypted and are hidden`);
   $<HTMLInputElement>("#q").value = "";
@@ -216,7 +218,11 @@ async function openVault(animate: boolean) {
     show("v-item", $("#q"));
   } else show("v-vault", $("#q"));
   renderSync();
-  if (!animate || reducedMotion()) return;
+  const clear = () => ($<HTMLInputElement>("#master").value = "");
+  if (!animate || reducedMotion()) {
+    clear();
+    return true;
+  }
   const locked = $("#v-locked");
   locked.hidden = false;
   locked.classList.add("leaving");
@@ -225,9 +231,11 @@ async function openVault(animate: boolean) {
     () => {
       locked.classList.remove("leaving");
       locked.hidden = true;
+      clear(); // only once it's out of sight
     },
     { once: true },
   );
+  return true;
 }
 
 function renderSync() {
