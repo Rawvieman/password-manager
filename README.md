@@ -171,17 +171,17 @@ Setup-key sync is a setting, on by default. Turning it off removes the key from 
 Runs in a full extension tab on the new device. The signed-in device must be unlocked. The server relays bytes it cannot read, and the code stops it from swapping in its own key.
 
 1. **New device (N)** asks for the email, generates an X-Wing key pair `(pk, sk)` and a 32-byte nonce `n_n`, and sends `POST /pair/start { email, commit }` with `commit = SHA-256("pm/pair-commit/v1" ‖ pk ‖ n_n)`. It shows "Open the extension on a signed-in device". The server answers unknown emails the same way and never completes them.
-2. **Signed-in device (O)** checks `GET /pair/pending` whenever its popup opens and on every sync alarm. For a pending request it sends a fresh 32-byte nonce: `POST /pair/{id}/nonce { n_o }`.
-3. **N** receives `n_o`, then reveals `POST /pair/{id}/reveal { pk, n_n }`, and displays `code = u32_be(SHA-256("pm/pair-code/v1" ‖ pk ‖ n_n ‖ n_o)[0..4]) mod 10^6` as six digits.
-4. **O** checks `SHA-256("pm/pair-commit/v1" ‖ pk ‖ n_n) == commit`, shows "A new device wants to join" with a code input, and computes the same code. The user types the code from N. O handles one pairing at a time and checks the typed code only against it. One attempt: a wrong code cancels the pairing.
+2. **Signed-in device (O)** checks `GET /pair/pending` whenever its popup opens (N's screen says to open it). For a pending request it sends a fresh 32-byte nonce: `POST /pair/{id}/nonce { n_o }`.
+3. **N** polls `GET /pair/{id}` (no session; the unguessable id is the capability) until `n_o` arrives, then reveals `POST /pair/{id}/reveal { pk, n_n }`, and displays `code = u32_be(SHA-256("pm/pair-code/v1" ‖ pk ‖ n_n ‖ n_o)[0..4]) mod 10^6` as six digits.
+4. **O** checks `SHA-256("pm/pair-commit/v1" ‖ pk ‖ n_n) == commit`, shows "A new device wants to join" with a code input, and computes the same code. The user types the code from N. O handles one pairing at a time and checks the typed code only against it. One attempt: a wrong code cancels the pairing (`POST /pair/{id}/cancel`), and so does Not me.
 5. **O** encapsulates: `(ct, ss) = XWing.encaps(pk)`, `k = HKDF(ikm = ss, salt = "", info = "pm/pair-key/v1" ‖ commit ‖ n_o, L = 32)`, `box = nonce(24) ‖ AEAD(k, nonce, account_secret ‖ u32_be(vk_epoch), ad = "pm/pair/v1" ‖ pair_id)`, and sends `POST /pair/{id}/deliver { ct, box }`.
-6. **N** decapsulates, derives `k`, opens `box`, zeros `sk` and `k`, and runs a normal unlock with the password. The server deletes the row.
+6. **N** keeps polling `GET /pair/{id}`, which returns `ct` and `box` once and deletes the row; a 404 means cancelled or expired. N then decapsulates, derives `k`, opens `box`, zeros `sk` and `k`, and runs a normal unlock with the password.
 
 Why a malicious server cannot win: N commits to `pk` and `n_n` before anyone sees `n_o`, and O picks `n_o` before seeing them. The server must fix its fake key before learning N's nonce, so it can only hope its code matches: one chance in a million per pairing, and it gets one try. Hashes and X-Wing are both quantum-safe, so recorded pairing traffic stays sealed.
 
 Why typing instead of clicking Approve: a pairing started by an attacker shows its code on the attacker's screen, so the user has nothing to type and cannot approve it by reflex. Even a successful attacker gets only `account_secret`, which still needs the password and goes through the throttle.
 
-Limits: 5 `/pair/start` per email per hour, plus the proxy's request-rate limit. Rows expire after 10 minutes.
+Limits: 5 `/pair/start` per email per hour (counted in `pair_starts`, so unknown emails count too), plus the proxy's request-rate limit. Rows expire after 10 minutes.
 
 ### 4.4 Lock
 

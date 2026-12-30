@@ -12,9 +12,12 @@ import { fromBase64Url, toBase64Url } from "../src/bytes.js";
 import { deriveKek, wrapVaultKey, unwrapVaultKey } from "../src/wrap.js";
 import { decryptItem, encryptItem } from "../src/item.js";
 import { pushItem } from "../src/sync.js";
+import { commitMatches, newNonce, newPairing, openOnNewDevice, pairCode, sealForNewDevice } from "../src/pair.js";
+
+const API = process.env.API ?? "http://127.0.0.1:3000";
 
 const post = (path: string, body: unknown) =>
-  fetch(`http://127.0.0.1:3000${path}`, {
+  fetch(`${API}${path}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -133,7 +136,7 @@ assert.deepEqual(
 // items: push, pull, conflicts, delete
 const token = session.session_token;
 const call = (method: string, path: string, body?: unknown) =>
-  fetch(`http://127.0.0.1:3000${path}`, {
+  fetch(`${API}${path}`, {
     method,
     headers: {
       authorization: `Bearer ${token}`,
@@ -211,7 +214,7 @@ assert.equal(
 );
 
 assert.equal(
-  (await fetch("http://127.0.0.1:3000/items")).status,
+  (await fetch(`${API}/items`)).status,
   401,
   "pull needs a session",
 );
@@ -279,8 +282,54 @@ const forgedRes = await post("/login/finish", {
 });
 assert.equal(forgedRes.status, 401, "forged KE3");
 
+// device pairing: N is a new browser, O is signed in (spec Section 4.3.1)
+{
+  const b = fromBase64Url;
+  const accountSecret = deriveAccountSecret(vk);
+  const pollPair = async (id: string) => {
+    const r = await fetch(`${API}/pair/${id}`);
+    return r.status === 200 ? r.json() : r.status;
+  };
+  const n = newPairing();
+  const started = await post("/pair/start", { email, commit: toBase64Url(n.commit) });
+  assert.equal(started.status, 200);
+  const { pair_id } = await started.json();
+  const nobody = await post("/pair/start", { email: `nobody-${crypto.randomUUID()}@example.com`, commit: toBase64Url(n.commit) });
+  assert.equal(nobody.status, 200, "an unknown email looks the same");
+  assert.deepEqual(await pollPair(pair_id), { n_o: null, ct: null, box: null });
+  const asked = await (await call("GET", "/pair/pending")).json();
+  assert.equal(asked.pair_id, pair_id);
+  assert.equal(asked.pk, null, "O sees only the commitment at first");
+  const reveal = () => post(`/pair/${pair_id}/reveal`, { pk: toBase64Url(n.pk), n_n: toBase64Url(n.nN) });
+  assert.equal((await reveal()).status, 409, "N can't reveal before O's nonce");
+  const nO = newNonce();
+  assert.equal((await call("POST", `/pair/${pair_id}/nonce`, { n_o: toBase64Url(nO) })).status, 204);
+  assert.equal((await call("POST", `/pair/${pair_id}/nonce`, { n_o: toBase64Url(newNonce()) })).status, 409, "one nonce only");
+  const atN = await pollPair(pair_id);
+  assert.equal((await reveal()).status, 204);
+  assert.equal((await reveal()).status, 409, "one reveal only");
+  const atO = await (await call("GET", "/pair/pending")).json();
+  assert.ok(commitMatches(b(atO.commit), b(atO.pk), b(atO.n_n)));
+  assert.equal(pairCode(b(atO.pk), b(atO.n_n), nO), pairCode(n.pk, n.nN, b(atN.n_o)), "both show the same code");
+  const sealed = sealForNewDevice(b(atO.pk), b(atO.commit), nO, pair_id, accountSecret, 0);
+  assert.equal((await call("POST", `/pair/${pair_id}/deliver`, { ct: toBase64Url(sealed.ct), box: toBase64Url(sealed.box) })).status, 204);
+  const got = await pollPair(pair_id);
+  assert.deepEqual(openOnNewDevice(n.sk, b(got.ct), b(got.box), n.commit, b(got.n_o), pair_id), { accountSecret, vkEpoch: 0 });
+  assert.equal(await pollPair(pair_id), 404, "deleted once delivered");
+  // a wrong code: O cancels, and N's next poll says so
+  const n2 = newPairing();
+  const { pair_id: id2 } = await (await post("/pair/start", { email, commit: toBase64Url(n2.commit) })).json();
+  assert.equal((await call("POST", `/pair/${id2}/cancel`)).status, 204);
+  assert.equal(await pollPair(id2), 404, "cancelled");
+  // 5 starts per email per hour; two used above
+  for (let i = 0; i < 3; i++) assert.equal((await post("/pair/start", { email, commit: toBase64Url(n2.commit) })).status, 200);
+  const tooMany = await post("/pair/start", { email, commit: toBase64Url(n2.commit) });
+  assert.equal(tooMany.status, 429, "sixth start in an hour");
+  assert.ok(Number(tooMany.headers.get("retry-after")) > 3500);
+}
+
 const postAuth = (path: string, token: string) =>
-  fetch(`http://127.0.0.1:3000${path}`, {
+  fetch(`${API}${path}`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}` },
   });
@@ -335,5 +384,5 @@ assert.equal(againAgain.status, 429);
 assert.equal(againAgain.headers.get("retry-after"), "2", "delay doubled");
 
 console.log(
-  "ok: register, login, unwrap vk; replay, wrong password, unknown email, forgery rejected",
+  "ok: register, login, unwrap vk; replay, wrong password, unknown email, forgery rejected; pairing",
 );

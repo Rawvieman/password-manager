@@ -6,6 +6,7 @@ import * as openpgp from "openpgp";
 import { ApiError } from "./api";
 import { getUnlocked, type Unlocked } from "./lock";
 import { $, PADLOCK, clearError, closeTab, drawCells, esc, fieldError, onReveal, whenUnlockChanges } from "./ui";
+import { unlockHere } from "./unlock-here";
 import { pull, save } from "./vault";
 
 const body = $("#body");
@@ -26,8 +27,7 @@ let session: Unlocked | undefined;
 async function start() {
   session = await getUnlocked();
   if (!session) {
-    headline("Import logins.", "Unlock the extension first: click its icon in the toolbar. This page carries on once it's unlocked.");
-    body.innerHTML = "";
+    headline("Locked.", await unlockHere(body));
     return;
   }
   headline("Import logins.", "From Chrome, Bitwarden, 1Password, Proton Pass, LastPass or Firefox.");

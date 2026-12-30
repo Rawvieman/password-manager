@@ -5,6 +5,7 @@ import type { Item } from "@password-manager/sdk/item";
 import { ApiError } from "./api";
 import { NeedsSetup, WrongPassword, getUnlocked, lock, touch, unlock, type Unlocked } from "./session";
 import { getSetupKey, type SetupKey } from "./storage";
+import { pendingRequest, type Request } from "./pairing";
 import { $, PADLOCK, clearClipboardSoon, clearError, drawCells, esc, fieldError, scramble, transition } from "./ui";
 import { pull, save, type Entry } from "./vault";
 
@@ -236,6 +237,7 @@ async function openVault(animate: boolean): Promise<boolean> {
     show("v-item", $("#q"));
   } else show("v-vault", $("#q"));
   renderSync();
+  void askPairing();
   const clear = () => ($<HTMLInputElement>("#master").value = "");
   if (!animate || reducedMotion()) {
     clear();
@@ -660,6 +662,45 @@ document.addEventListener("keydown", (event) => {
 });
 
 // ---- start -----------------------------------------------------------------
+
+// ---- a new browser asking to join (spec Section 4.3.1) -------------------------
+// ponytail: checked when the popup opens; the new browser's page says to open it
+
+let request: Extract<Request, { kind: "code" }> | undefined;
+
+async function askPairing() {
+  const r = session && (await pendingRequest(session).catch((e) => void console.error("pairing:", e)));
+  if (!r) return;
+  if (r.kind === "mismatch") return void toast("A new-browser request didn't check out and was cancelled.");
+  request = r;
+  $<HTMLInputElement>("#pair-code").value = "";
+  clearError($("#pair-code"));
+  show("v-pair", $("#pair-code"));
+}
+
+$("#pair-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!request) return;
+  const input = $<HTMLInputElement>("#pair-code");
+  const typed = input.value.replace(/\D/g, "");
+  if (typed.length !== 6) return void fieldError(input, "Enter the 6 digits shown on the new browser.").focus();
+  const r = request;
+  request = undefined;
+  $<HTMLButtonElement>("#pair-approve").disabled = true;
+  const ok = await guard(() => r.check(typed));
+  $<HTMLButtonElement>("#pair-approve").disabled = false;
+  show(current ? "v-item" : "v-vault", $("#q"));
+  if (ok === undefined) return;
+  toast(ok ? "Approved. Finish on the new browser with your master password." : "Wrong code, so the request was cancelled. Start again on the new browser.");
+});
+
+$("#pair-deny").addEventListener("click", async () => {
+  const r = request;
+  request = undefined;
+  show(current ? "v-item" : "v-vault", $("#q"));
+  await r?.cancel();
+  toast("Request cancelled.");
+});
 
 drawCells($("#lock-cells"), PADLOCK);
 drawCells($("#none-cells"), PADLOCK);

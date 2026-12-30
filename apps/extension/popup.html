@@ -27,7 +27,6 @@
   <symbol id="i-dice" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3.5" y="3.5" width="17" height="17"/><g fill="currentColor" stroke="none"><rect x="7" y="7" width="3" height="3"/><rect x="10.5" y="10.5" width="3" height="3"/><rect x="14" y="14" width="3" height="3"/></g></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3v5h-5"/></symbol>
   <symbol id="i-vault" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
-  <symbol id="i-health" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></symbol>
   <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M3 6h11M18 6h3M3 12h3M10 12h11M3 18h13M20 18h1"/><rect x="14" y="4" width="4" height="4"/><rect x="6" y="10" width="4" height="4"/><rect x="16" y="16" width="4" height="4"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 7v6M12 16.5v.5"/></symbol>
   <symbol id="i-health" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></symbol>
@@ -190,6 +189,25 @@
     <div class="foot">
       <button class="btn" type="button" id="g-use"><svg aria-hidden="true"><use href="#i-copy"/></svg>Copy password</button>
     </div>
+  </section>
+
+  <section class="view" id="v-pair" hidden>
+    <header class="bar">
+      <h1 class="title" tabindex="-1">A new browser wants to join.</h1>
+    </header>
+    <form class="body form" id="pair-form" novalidate>
+      <p id="pair-lead">Type the 6-digit code it shows. Didn't start this? Choose Not me.</p>
+      <div class="field-group">
+        <label for="pair-code">Code from the new browser</label>
+        <input id="pair-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" aria-describedby="pair-code-error" spellcheck="false">
+        <p class="error" id="pair-code-error" hidden></p>
+      </div>
+      <div class="actions">
+        <button class="btn" id="pair-approve">Approve</button>
+        <button class="link" type="button" id="pair-deny">Not me</button>
+      </div>
+      <p class="hint">One try: a wrong code cancels the request.</p>
+    </form>
   </section>
 
   <section class="view" id="v-trash" hidden>

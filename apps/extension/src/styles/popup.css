@@ -84,7 +84,7 @@ body { width: 380px; height: 580px; overflow: hidden; }
 /* generator */
 .gen { display: grid; align-content: start; gap: 18px; padding: 18px 14px; }
 .pw-box { display: flex; align-items: flex-start; gap: 4px; padding: 14px 6px 14px 14px; background: var(--accent); color: var(--on-accent); }
-.pw { flex: 1; min-height: 58px; font: 500 20px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.pw { flex: 1; min-height: 58px; font: 500 20px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; word-break: break-all; } /* fills each line, so the line count depends only on the length */
 .pw-box { --pw-digit: #0a4a44; --pw-symbol: #8a1d14; } /* on teal, in both themes */
 .icon-btn.on-accent { color: #000; }
 .icon-btn.on-accent:hover { background: #fff; color: #000; }
@@ -158,3 +158,8 @@ body { width: 380px; height: 580px; overflow: hidden; }
 .search-field { position: relative; flex: 1; display: flex; }
 .search-field kbd { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--field); color: var(--muted); font: 500 12px/1 Figtree, system-ui, sans-serif; pointer-events: none; }
 .search-field input:focus + kbd, .search-field input:not(:placeholder-shown) + kbd { display: none; }
+
+/* approving a new browser */
+#pair-form .actions { display: flex; align-items: center; gap: 18px; }
+#pair-code { font-size: 22px; letter-spacing: .2em; font-variant-numeric: tabular-nums; }
+.gen .pw { min-height: 3lh; } /* room for 64 characters, so the slider below never moves while it is dragged */

@@ -6,6 +6,7 @@ import { post } from "./api";
 import { WrongPassword, getUnlocked, login } from "./session";
 import { getSetupKey } from "./storage";
 import { $, PADLOCK, clearError, closeTab, drawCells, esc, fieldError, onReveal, whenUnlockChanges } from "./ui";
+import { unlockHere } from "./unlock-here";
 import { pull } from "./vault";
 
 const body = $("#body");
@@ -25,8 +26,7 @@ const HINTS: Record<string, string> = {
 async function start() {
   const u = await getUnlocked();
   if (!u) {
-    headline("Export vault.", "Unlock the extension first: click its icon in the toolbar. This page carries on once it's unlocked.");
-    body.innerHTML = "";
+    headline("Locked.", await unlockHere(body));
     return;
   }
   const items = (await pull(u)).entries.map((e) => e.item).sort((a, b) => a.name.localeCompare(b.name));

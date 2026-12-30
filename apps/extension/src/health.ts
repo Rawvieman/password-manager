@@ -3,6 +3,7 @@ import { checkHealth } from "@password-manager/sdk/health";
 import type { Item } from "@password-manager/sdk/item";
 import { getUnlocked } from "./lock";
 import { $, PADLOCK, drawCells, esc, whenUnlockChanges } from "./ui";
+import { unlockHere } from "./unlock-here";
 import { pull } from "./vault";
 
 const body = $("#body");
@@ -16,8 +17,7 @@ function headline(title: string, lead: string) {
 async function start() {
   const u = await getUnlocked();
   if (!u) {
-    headline("Password health.", "Unlock the extension first: click its icon in the toolbar. This page carries on once it's unlocked.");
-    body.innerHTML = "";
+    headline("Locked.", await unlockHere(body));
     return drawCells(art, PADLOCK);
   }
   headline("Password health.", "Checking your passwords on this device…");

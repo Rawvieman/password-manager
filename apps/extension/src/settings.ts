@@ -1,13 +1,16 @@
 // Settings, in a full tab (spec Section 4.3 "Paste"). The popup's rail opens it as the options page.
 import { LOCK_AFTER_DEFAULT, enrollStay, forgetStay, getUnlocked, lock } from "./lock";
 import { getSetupKey, saveSetupKey } from "./storage";
+import { unlockHere } from "./unlock-here";
 import { $, PADLOCK, applyTheme, clearClipboardSoon, drawCells } from "./ui";
 
-const keyInput = $<HTMLInputElement>("#setupkey");
-const showBtn = $<HTMLButtonElement>('[data-reveal="setupkey"]');
+const keyText = $("#key-text");
+const showBtn = $<HTMLButtonElement>("#show-key");
+let secret = "";
 
 function hideKey() {
-  keyInput.type = "password";
+  keyText.hidden = true;
+  keyText.textContent = "";
   showBtn.setAttribute("aria-pressed", "false");
   showBtn.textContent = "Show";
 }
@@ -19,9 +22,12 @@ async function render() {
   $("#account").hidden = !key;
   $("#locked-hint").hidden = !!unlocked;
   $("#key-group").hidden = !unlocked;
-  $("#lock-now").hidden = !unlocked;
+  $("#lock-row").hidden = !unlocked;
+  const slot = $("#unlock-slot");
+  if (key && !unlocked && slot.hidden) await unlockHere($("#unlock-form"));
+  slot.hidden = !key || !!unlocked;
   // the setup key is only on the page while the vault is unlocked
-  keyInput.value = unlocked ? key.accountSecret : "";
+  secret = unlocked ? key.accountSecret : "";
   if (!unlocked) hideKey();
   $<HTMLInputElement>("#sync").checked = !!(await chrome.storage.sync.get("setupKey")).setupKey;
   const { lockAfter, stayUnlocked } = await chrome.storage.local.get(["lockAfter", "stayUnlocked"]);
@@ -58,13 +64,13 @@ document.addEventListener("change", async (event) => {
 document.addEventListener("click", async (event) => {
   const el = (event.target as Element).closest<HTMLButtonElement>("button");
   if (el === showBtn) {
-    const shown = keyInput.type === "password";
-    if (!shown) return hideKey();
-    keyInput.type = "text";
+    if (!keyText.hidden) return hideKey();
+    keyText.textContent = secret;
+    keyText.hidden = false;
     el.setAttribute("aria-pressed", "true");
     el.textContent = "Hide";
   } else if (el?.id === "copy-key") {
-    await navigator.clipboard.writeText(keyInput.value);
+    await navigator.clipboard.writeText(secret);
     await clearClipboardSoon();
     el.textContent = "Copied";
     setTimeout(() => (el.textContent = "Copy"), 1500);

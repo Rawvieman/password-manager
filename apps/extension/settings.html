@@ -11,6 +11,10 @@
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-mark" viewBox="0 0 24 24"><rect width="24" height="24" fill="#76e1d6"/><circle cx="12" cy="9.5" r="3.4" fill="#000"/><path d="M10.4 11.5h3.2l1 7.5h-5.2z" fill="#000"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-import" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></symbol>
+  <symbol id="i-export" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M12 15V3M7 8l5-5 5 5M4 21h16"/></symbol>
+  <symbol id="i-health" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></symbol>
 </svg>
 
 <header class="top">
@@ -30,53 +34,76 @@
       </div>
       <div class="cells ghost touchable art" id="art" aria-hidden="true"></div>
     </div>
-    <div class="content">
-      <section class="group" id="account" aria-labelledby="h-key" hidden>
-        <h2 id="h-key">Setup key</h2>
-        <p class="muted">With this and your master password, another browser can open your vault. Paste it into "Set up this browser" there.</p>
-        <p class="hint" id="locked-hint">Unlock the extension to see it.</p>
-        <div class="with-toggle" id="key-group">
-          <input id="setupkey" type="password" readonly aria-labelledby="h-key" spellcheck="false">
-          <button class="btn ghost small" type="button" data-reveal="setupkey" aria-pressed="false">Show</button>
-          <button class="btn ghost small" type="button" id="copy-key">Copy</button>
+    <div class="content settings">
+      <section id="unlock-slot" aria-labelledby="h-unlock" hidden>
+        <h2 id="h-unlock">Locked</h2>
+        <div id="unlock-form"></div>
+      </section>
+      <section aria-labelledby="h-security">
+        <h2 id="h-security">Security</h2>
+        <div class="rows">
+          <div class="row">
+            <label class="row-text" for="stay"><b>Stay unlocked on this device</b><span class="muted" id="stay-hint">No master password after Chrome restarts. Anyone who can use this computer's Chrome can open your vault.</span></label>
+            <input type="checkbox" role="switch" class="switch" id="stay" aria-describedby="stay-hint">
+          </div>
+          <div class="row">
+            <div class="row-text"><label for="lock-after"><b>Lock after</b></label><span class="muted" id="lock-hint">Without use. The vault always locks when Chrome closes.</span></div>
+            <select id="lock-after" aria-describedby="lock-hint">
+              <option value="1">1 minute</option>
+              <option value="5">5 minutes</option>
+              <option value="15">15 minutes</option>
+              <option value="60">1 hour</option>
+              <option value="0">When Chrome closes</option>
+            </select>
+          </div>
+          <div class="row" id="lock-row" hidden>
+            <div class="row-text"><b>Lock now</b><span class="muted">Locks the popup and every extension tab.</span></div>
+            <button class="btn ghost small" type="button" id="lock-now">Lock</button>
+          </div>
         </div>
-        <label class="check">
-          <input type="checkbox" id="sync">
-          <span><b>Sync setup key with Chrome.</b> <span class="muted">Your other Chrome browsers can then unlock with just your password.</span></span>
-        </label>
       </section>
 
-      <section class="group" aria-labelledby="h-theme">
+      <section id="account" aria-labelledby="h-key" hidden>
+        <h2 id="h-key">Other browsers</h2>
+        <div class="rows">
+          <div class="row">
+            <label class="row-text" for="sync"><b>Sync setup key with Chrome</b><span class="muted" id="sync-hint">Your other Chrome browsers can then unlock with just your password.</span></label>
+            <input type="checkbox" role="switch" class="switch" id="sync" aria-describedby="sync-hint">
+          </div>
+          <div class="row wrap">
+            <div class="row-text"><b>Setup key</b><span class="muted">With your master password, it opens your vault on another browser. Paste it into "Set up this browser" there.</span></div>
+            <span class="hint" id="locked-hint">Unlock above to see it</span>
+            <div class="row-actions" id="key-group">
+              <button class="btn ghost small" type="button" id="show-key" aria-pressed="false" aria-controls="key-text">Show</button>
+              <button class="btn ghost small" type="button" id="copy-key">Copy</button>
+            </div>
+            <code class="key" id="key-text" hidden></code>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="h-theme">
         <h2 id="h-theme">Appearance</h2>
-        <div class="segmented" role="radiogroup" aria-labelledby="h-theme">
-          <label><input type="radio" name="theme" value="system"><span>System</span></label>
-          <label><input type="radio" name="theme" value="light"><span>Light</span></label>
-          <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+        <div class="rows">
+          <div class="row">
+            <div class="row-text"><b id="t-theme">Theme</b><span class="muted">System follows your computer's setting.</span></div>
+            <div class="segmented" role="radiogroup" aria-labelledby="t-theme">
+              <label><input type="radio" name="theme" value="system"><span>System</span></label>
+              <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+              <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+            </div>
+          </div>
         </div>
       </section>
 
-      <section class="group">
-        <h2><label for="lock-after">Lock after</label></h2>
-        <label class="check">
-          <input type="checkbox" id="stay" aria-describedby="stay-hint">
-          <span><b>Stay unlocked on this device.</b> <span class="muted" id="stay-hint">No master password after Chrome restarts, until you lock. Anyone who can use this computer's Chrome can open your vault.</span></span>
-        </label>
-        <select id="lock-after" aria-describedby="lock-hint">
-          <option value="1">1 minute</option>
-          <option value="5">5 minutes</option>
-          <option value="15">15 minutes</option>
-          <option value="60">1 hour</option>
-          <option value="0">Only when Chrome closes</option>
-        </select>
-        <p class="hint" id="lock-hint">Without use. The vault always locks when Chrome closes.</p>
-      </section>
-
-      <section class="group" aria-labelledby="h-data">
+      <section aria-labelledby="h-data">
         <h2 id="h-data">Your data</h2>
-        <p class="links"><a class="link" href="import.html">Import logins</a><a class="link" href="export.html">Export vault</a><a class="link" href="health.html">Password health</a></p>
+        <div class="rows">
+          <a class="row nav" href="import.html"><svg aria-hidden="true"><use href="#i-import"/></svg><span class="row-text"><b>Import logins</b><span class="muted">From Chrome, Bitwarden, 1Password, Proton Pass, LastPass or Firefox</span></span><svg class="chev" aria-hidden="true"><use href="#i-chevron"/></svg></a>
+          <a class="row nav" href="export.html"><svg aria-hidden="true"><use href="#i-export"/></svg><span class="row-text"><b>Export vault</b><span class="muted">Encrypted, CSV or JSON</span></span><svg class="chev" aria-hidden="true"><use href="#i-chevron"/></svg></a>
+          <a class="row nav" href="health.html"><svg aria-hidden="true"><use href="#i-health"/></svg><span class="row-text"><b>Password health</b><span class="muted">Reused and easy-to-guess passwords</span></span><svg class="chev" aria-hidden="true"><use href="#i-chevron"/></svg></a>
+        </div>
       </section>
-
-      <div class="actions"><button class="btn" type="button" id="lock-now" hidden>Lock now</button></div>
     </div>
   </section>
 </main>

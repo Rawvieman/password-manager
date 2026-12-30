@@ -29,7 +29,7 @@
     <div class="hero">
       <div class="copy">
         <h1 tabindex="-1">Set up this browser.</h1>
-        <p class="lead">Your vault is already on the server. Show it's yours with your recovery phrase or a setup key, plus your master password.</p>
+        <p class="lead">Your vault is already on the server. Show it's yours with a browser where you're signed in, your recovery phrase or a setup key, plus your master password.</p>
       </div>
       <div class="cells ghost touchable art" id="art-device" aria-hidden="true"></div>
     </div>
@@ -41,10 +41,17 @@
       </div>
       <fieldset class="field-group methods">
         <legend>What do you have?</legend>
-        <label class="check"><input type="radio" name="method" value="phrase" checked> <span><b>My recovery phrase.</b> <span class="muted">The 24 words you wrote down.</span></span></label>
+        <label class="check"><input type="radio" name="method" value="pair" checked> <span><b>A browser where I'm signed in.</b> <span class="muted">Approve this one from its extension.</span></span></label>
+        <label class="check"><input type="radio" name="method" value="phrase"> <span><b>My recovery phrase.</b> <span class="muted">The 24 words you wrote down.</span></span></label>
         <label class="check"><input type="radio" name="method" value="key"> <span><b>A setup key.</b> <span class="muted">From Settings on a browser that's already signed in.</span></span></label>
       </fieldset>
-      <div class="field-group" id="phrase-group">
+      <div class="field-group" id="pair-group">
+        <div class="actions"><button class="btn ghost" type="button" id="pair-btn" aria-describedby="pair-status">Ask my other browser</button></div>
+        <p class="error" id="pair-btn-error" hidden></p>
+        <p class="hint" id="pair-status" role="status">Enter your email first.</p>
+        <p class="pair-code" id="pair-code" hidden aria-live="polite"></p>
+      </div>
+      <div class="field-group" id="phrase-group" hidden>
         <label for="phrase">Recovery phrase</label>
         <textarea id="phrase" rows="3" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="phrase-hint phrase-error"></textarea>
         <p class="hint" id="phrase-hint">All 24 words, in order. Spaces or new lines between them both work.</p>
