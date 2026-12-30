@@ -1,14 +1,177 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <title>Password Manager</title>
-    <link rel="stylesheet" href="./src/styles/theme.css">
-  </head>
-  <body style="width: 320px; padding: 20px; display: grid; gap: 12px;">
-    <p id="status">Checking the server…</p>
-    <p id="account" hidden></p>
-    <button class="btn" id="setup" type="button" hidden>Create an account</button>
-    <script type="module" src="./src/popup.ts"></script>
-  </body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Password manager</title>
+<link rel="stylesheet" href="./src/styles/theme.css">
+<link rel="stylesheet" href="./src/styles/popup.css">
+<link rel="stylesheet" href="./src/styles/wide.css">
+</head>
+<body class="wide">
+<!-- icons: 24px grid, 2px square strokes to match the site's square corners -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-mark" viewBox="0 0 24 24"><rect width="24" height="24" fill="#76e1d6"/><circle cx="12" cy="9.5" r="3.4" fill="#000"/><path d="M10.4 11.5h3.2l1 7.5h-5.2z" fill="#000"/></symbol>
+  <symbol id="i-cell" viewBox="0 0 24 24"><circle cx="12" cy="9" r="4" fill="currentColor"/><path d="M10 11h4l1.5 8h-7z" fill="currentColor"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M15 18l-6-6 6-6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><rect x="4.5" y="11" width="15" height="10"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></symbol>
+  <symbol id="i-fill" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M14 4h6v16h-6M9 7l5 5-5 5M14 12H3"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><circle cx="7.5" cy="15.5" r="4"/><path d="M10.5 12.5L20 3M15.5 7.5l3 3M13 10l2 2"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><rect x="9" y="9" width="12" height="12"/><path d="M5 15H3V3h12v2"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18" stroke-linecap="square"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4"/></symbol>
+  <symbol id="i-dice" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3.5" y="3.5" width="17" height="17"/><g fill="currentColor" stroke="none"><rect x="7" y="7" width="3" height="3"/><rect x="10.5" y="10.5" width="3" height="3"/><rect x="14" y="14" width="3" height="3"/></g></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3v5h-5"/></symbol>
+  <symbol id="i-vault" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M3 6h11M18 6h3M3 12h3M10 12h11M3 18h13M20 18h1"/><rect x="14" y="4" width="4" height="4"/><rect x="6" y="10" width="4" height="4"/><rect x="16" y="16" width="4" height="4"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 7v6M12 16.5v.5"/></symbol>
+  <symbol id="i-health" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+  <symbol id="i-cloud-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M7 18h10.5a3.5 3.5 0 0 0 .6-6.9A6 6 0 0 0 7.2 9 4.5 4.5 0 0 0 7 18zM3 3l18 18"/></symbol>
+  <symbol id="i-command" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><rect x="3.5" y="3.5" width="17" height="17"/><path d="M8 10l3 2-3 2M13 15h3"/></symbol>
+</svg>
+
+<main class="popup wide-app">
+  <!-- locked, and the first run after install (same screen, "welcome" mode) -->
+  <section class="view" id="v-locked">
+    <header class="bar">
+      <svg class="mark" aria-hidden="true"><use href="#i-mark"/></svg>
+      <span class="title">Password manager</span>
+    </header>
+    <form class="unlock" id="unlock-form" novalidate>
+      <h1 id="lock-title" tabindex="-1">Locked.</h1>
+      <div class="who-box">
+        <p class="notice" id="lock-notice" hidden></p>
+        <p class="who" id="who"></p>
+      </div>
+      <div class="bottom">
+        <div class="field-group" id="email-group" hidden>
+          <label for="email">Email</label>
+          <input id="email" type="email" autocomplete="username" aria-describedby="email-error">
+          <p class="error" id="email-error" hidden></p>
+        </div>
+        <div class="field-group">
+          <label for="master">Master password</label>
+          <div class="with-toggle">
+            <input id="master" type="password" autocomplete="current-password" aria-describedby="master-error master-hint">
+            <button class="icon-field" type="button" data-reveal="master" aria-label="Show password" aria-pressed="false"><svg aria-hidden="true"><use href="#i-eye"/></svg></button>
+          </div>
+          <p class="error" id="master-error" hidden></p>
+          <p class="hint" id="master-hint" hidden></p>
+        </div>
+        <button class="btn block" id="unlock-btn">Unlock</button>
+        <p class="status" id="unlock-status" role="status"></p>
+        <button class="link" type="button" data-go="setup" id="setup-link">New here? Create an account</button>
+      </div>
+      <div class="cells lock-cells touchable" id="lock-cells" aria-hidden="true"></div>
+    </form>
+  </section>
+
+  <nav class="rail" id="tabs" aria-label="Sections" hidden>
+    <svg class="mark" aria-hidden="true"><use href="#i-mark"/></svg>
+    <i class="rail-marker" id="rail-marker" aria-hidden="true"></i>
+    <button type="button" data-tab="v-vault"><svg aria-hidden="true"><use href="#i-vault"/></svg>Vault</button>
+    <button type="button" class="rail-lock" data-go="lock"><svg aria-hidden="true"><use href="#i-lock"/></svg>Lock</button>
+  </nav>
+
+  <!-- vault list: always visible once unlocked -->
+  <section class="view" id="v-vault" hidden>
+    <header class="bar">
+      <h1 class="title" tabindex="-1">Vault</h1>
+    </header>
+    <div class="body">
+      <div class="search">
+        <span class="search-field"><input type="search" id="q" placeholder="Search" aria-label="Search items" aria-keyshortcuts="/ Control+K" aria-controls="list" autocomplete="off"><kbd aria-hidden="true">/</kbd></span>
+        <button class="btn square" type="button" data-go="new" aria-label="New item" title="New item"><svg aria-hidden="true"><use href="#i-plus"/></svg></button>
+      </div>
+      <div id="list"></div>
+    </div>
+    <div class="sync" id="sync"></div>
+  </section>
+
+  <div class="pane">
+  <!-- nothing selected -->
+  <section class="view" id="v-none" hidden>
+    <div class="none-pane">
+      <div class="cells" id="none-cells" aria-hidden="true"></div>
+      <p class="big" id="none-title">Pick a login.</p>
+      <p class="muted">Press <kbd>/</kbd> to search.</p>
+    </div>
+  </section>
+
+  <!-- item -->
+  <section class="view" id="v-item" hidden>
+    <header class="item-hero">
+      <span class="avatar big" id="item-avatar" aria-hidden="true"></span>
+      <div class="item-head"><h1 id="item-title" tabindex="-1"></h1><p id="item-sub"></p></div>
+      <button class="icon-btn" type="button" data-go="edit" aria-label="Edit" title="Edit"><svg aria-hidden="true"><use href="#i-edit"/></svg></button>
+    </header>
+    <div class="body" id="item-fields"></div>
+    <div class="foot">
+      <p class="keys" id="item-keys"></p>
+      <button class="icon-btn danger" type="button" data-go="trash" aria-label="Move to trash" title="Move to trash"><svg aria-hidden="true"><use href="#i-trash"/></svg></button>
+    </div>
+  </section>
+
+  <!-- add / edit -->
+  <section class="view" id="v-edit" hidden>
+    <header class="bar">
+      <button class="icon-btn back" type="button" data-go="back" aria-label="Cancel"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+      <h1 class="title" id="edit-title" tabindex="-1">New item</h1>
+    </header>
+    <form class="body form" id="edit-form" novalidate>
+      <div class="field-group">
+        <label for="f-name">Name</label>
+        <input id="f-name" type="text" autocomplete="off" placeholder="GitHub" aria-describedby="f-name-error">
+        <p class="error" id="f-name-error" hidden></p>
+      </div>
+      <div class="field-group">
+        <label for="f-username">Username or email</label>
+        <input id="f-username" type="text" autocomplete="off">
+      </div>
+      <div class="field-group">
+        <label for="f-password">Password</label>
+        <div class="with-toggle">
+          <input id="f-password" type="password" autocomplete="new-password" class="secret">
+          <button class="icon-field" type="button" data-reveal="f-password" aria-label="Show password" aria-pressed="false"><svg aria-hidden="true"><use href="#i-eye"/></svg></button>
+        </div>
+      </div>
+      <div class="field-group">
+        <label for="f-url">Website</label>
+        <input id="f-url" type="text" autocomplete="off" placeholder="https://github.com" inputmode="url">
+      </div>
+      <div class="field-group">
+        <label for="f-notes">Notes</label>
+        <textarea id="f-notes"></textarea>
+      </div>
+    </form>
+    <div class="foot">
+      <button class="btn" type="submit" form="edit-form">Save</button>
+      <button class="btn ghost" type="button" data-go="back">Cancel</button>
+    </div>
+  </section>
+
+
+
+
+  
+
+  
+
+  </div>
+
+
+  <p class="sr-only" id="announce" role="status"></p>
+  <div class="toast" id="toast" hidden>
+    <p class="text"><span id="toast-text"></span> <span class="extra" id="toast-extra" aria-hidden="true"></span></p>
+    <button class="btn small" type="button" id="toast-action" hidden></button>
+    <i class="drain" id="toast-drain" hidden></i>
+  </div>
+</main>
+<script type="module" src="./src/popup.ts"></script>
+
+</body>
 </html>

@@ -1,0 +1,247 @@
+/* Two columns: a black rail, the list, and the selected item. 720 x 600 fits Chrome's 800 x 600 limit. */
+body.wide { width: 720px; height: 600px; }
+@media (min-width: 500px) {
+  body.wide { display: block; width: 720px; height: 600px; min-height: 0; background: var(--bg); }
+  body.wide .popup { border: 0; }
+}
+/* opened as a normal tab: show it on a board */
+@media (min-width: 840px) {
+  body.wide { display: grid; place-items: center; width: auto; height: auto; min-height: 100vh; background: var(--board); }
+  body.wide .popup { border: 1px solid var(--fg); }
+}
+
+.wide-app { display: grid; grid-template-columns: 64px 296px 1fr; width: 720px; height: 600px; }
+.wide-app > #v-vault { grid-column: 2; grid-row: 1; min-height: 0; border-right: 1px solid var(--rule); }
+.pane { grid-column: 3; grid-row: 1; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.pane > .view { flex: 1; min-height: 0; }
+
+/* the lock screen covers everything, and lifts away the same way */
+.wide-app > #v-locked { position: absolute; inset: 0; z-index: 20; }
+/* "Locked." across the top; below it the form on the left and the site's grid on the right */
+.wide .unlock { display: grid; grid-template-columns: 300px auto; grid-template-rows: auto 1fr auto; justify-content: space-between; column-gap: 40px; row-gap: 12px; padding: 36px 48px 36px; }
+.wide .unlock h1 { grid-column: 1 / -1; font-size: 112px; line-height: .9; }
+.wide .unlock .who-box { grid-column: 1; grid-row: 2; align-self: end; }
+.wide .unlock .bottom { grid-column: 1; grid-row: 3; margin: 0; }
+/* the grid keeps about the same width whatever the shape: 280px across */
+.wide .unlock .lock-cells { grid-column: 2; grid-row: 2 / 4; align-self: end; --cell: min(34px, calc(280px / (1.18 * var(--cols) - .18))); }
+.unlock[aria-busy="true"] .hint { display: none; }
+
+/* rail */
+.rail { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; gap: 2px; padding: 16px 0 10px; background: #000; }
+.rail .mark { align-self: center; width: 28px; height: 28px; margin-bottom: 16px; }
+.rail button { position: relative; display: grid; justify-items: center; gap: 4px; padding: 10px 0; border: 0; background: none; color: #a3a3a3; font-size: 11px; font-weight: 500; }
+.rail svg { width: 22px; height: 22px; }
+.rail button:hover { color: #fff; }
+.rail button[aria-current="page"] { color: var(--accent); }
+/* one marker that slides to the current tab */
+.rail { position: relative; }
+.rail-marker { position: absolute; top: 0; left: 0; width: 3px; height: 0; background: var(--accent); transition: transform .28s cubic-bezier(.3, 0, 0, 1), height .28s; }
+.rail .rail-lock { margin-top: auto; color: var(--accent); }
+.rail :focus-visible { outline-color: #fff; outline-offset: -3px; }
+.dark .rail { border-right: 1px solid var(--rule); }
+
+/* list column: a big plain heading instead of the black bar */
+.wide #v-vault .bar { height: 64px; padding: 0 14px; background: var(--bg); color: var(--fg); border-bottom: 0; }
+.wide #v-vault .bar .mark, .wide #v-vault .bar .icon-btn { display: none; }
+.wide #v-vault .bar .title { font-size: 28px; letter-spacing: -.045em; }
+.wide #v-vault .bar :focus-visible { outline-color: var(--fg); }
+.wide .search { padding-top: 0; }
+.wide .site-hero h2 { font-size: 36px; }
+
+/* the open item stays marked in the list */
+.rows li:has(> .row[aria-current]) { background: var(--hover); }
+.rows li:has(> .row[aria-current])::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--fg); }
+.rows li:has(> .row[aria-current]) .name { font-weight: 600; }
+.hero-rows li:has(> .row[aria-current]) { box-shadow: inset 3px 0 0 #000; background: rgba(255, 255, 255, .35); }
+
+/* item: a big black header, the avatar in teal */
+.item-hero { display: grid; grid-template-columns: auto 1fr auto; align-items: end; gap: 14px; flex: none; padding: 32px 12px 20px 20px; background: #000; color: #fff; border-bottom: 1px solid var(--rule); }
+.item-hero h1 { font-size: 34px; line-height: 1; letter-spacing: -.045em; overflow-wrap: anywhere; }
+.item-hero p { margin-top: 6px; color: var(--accent); font-size: 14px; }
+.item-hero p:empty { display: none; }
+.item-hero .icon-btn { align-self: start; }
+.item-hero :focus-visible { outline-color: #fff; }
+.avatar.big { width: 56px; height: 56px; background: var(--accent); color: #000; font-size: 26px; }
+.wide #v-item .field { padding-left: 20px; }
+
+/* nothing selected */
+.none-pane { flex: 1; display: grid; align-content: center; gap: 12px; padding: 32px; }
+.none-pane .cells { --cell: 18px; --tile: var(--rule); margin-bottom: 14px; }
+.none-pane .big { font-size: 34px; font-weight: 500; line-height: 1; letter-spacing: -.045em; }
+.none-pane kbd { display: inline-grid; place-items: center; width: 20px; height: 20px; border: 1px solid var(--field); font: 500 12px/1 Figtree, system-ui, sans-serif; }
+
+/* toast over the right-hand pane */
+.wide .toast { left: auto; right: 14px; width: 332px; bottom: 80px; }
+
+/* lock screen extras: a notice (session ended) above the email */
+.wide .unlock .who-box { display: grid; gap: 10px; }
+.wide .unlock .who-box .who { margin: 0; font-size: 17px; }
+.unlock .notice { max-width: 26ch; padding: 10px 12px; background: #000; color: #fff; font-size: 14px; }
+.dark .unlock .notice { background: var(--accent); color: #000; }
+
+/* rail: a count on Health */
+.rail .badge { position: absolute; top: 4px; right: 12px; display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; background: var(--accent); color: #000; font-size: 11px; font-weight: 600; }
+
+/* list column: a sync line at the bottom; offline turns it black */
+#v-vault { display: flex; flex-direction: column; }
+.sync { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; min-height: 40px; padding: 6px 10px 6px 14px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--muted); }
+.sync .state { display: flex; align-items: center; gap: 8px; }
+.sync .dot { width: 8px; height: 8px; background: var(--accent); }
+.sync .dot.syncing { background: var(--field); animation: blink 1s steps(2) infinite; }
+.sync .link { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--fg); }
+.sync .link svg { width: 15px; height: 15px; }
+.sync.offline { min-height: 56px; background: #000; color: #fff; border-top-color: #000; }
+.sync.offline svg { width: 20px; height: 20px; flex: none; color: var(--accent); }
+.sync.offline .sub { display: block; color: #a3a3a3; font-size: 12px; }
+.sync.offline .btn { border-color: var(--accent); background: var(--accent); color: #000; }
+.sync.offline .btn:hover { background: #fff; border-color: #fff; }
+.sync.offline :focus-visible { outline-color: #fff; }
+.dark .sync.offline { border-top-color: var(--rule); }
+@keyframes blink { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .sync .dot.syncing { animation: none; } }
+
+/* a small mark on rows that need attention */
+.row .flag { margin-left: auto; color: var(--error); }
+.row .flag svg { width: 16px; height: 16px; }
+
+/* item: health warning at the top of the fields */
+.warn { display: flex; gap: 10px; align-items: flex-start; margin: 14px 20px 4px; padding: 10px 12px; border-left: 3px solid var(--error); background: var(--hover); font-size: 14px; }
+.warn svg { width: 18px; height: 18px; flex: none; margin-top: 2px; color: var(--error); }
+.warn .link { font-size: 14px; }
+
+/* item footer: shortcuts on the left, trash on the right */
+.keys { flex: 1; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; font-size: 12px; color: var(--muted); }
+.keys kbd, .pal-foot kbd, .none-pane kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-right: 3px; padding: 0 5px; border: 1px solid var(--field); color: var(--fg); font: 500 11px/1 Figtree, system-ui, sans-serif; }
+.none-pane kbd { width: auto; }
+.icon-btn.danger { color: var(--error); }
+.icon-btn.danger:hover { background: var(--error); color: var(--bg); }
+
+/* health: the brand tiles again, now as a score */
+.health-hero { display: flex; gap: 18px; align-items: center; padding: 22px 20px; background: #000; color: #fff; border-bottom: 1px solid var(--rule); }
+.health-hero h2 { font-size: 40px; line-height: 1; letter-spacing: -.05em; color: var(--accent); }
+.health-hero p { margin-top: 8px; font-size: 14px; color: #d4d4d4; }
+.strength.big { grid-template-columns: repeat(3, 18px); gap: 4px; }
+.strength.big i { height: 18px; background: #333; }
+.strength.big i.on { background: var(--accent); }
+.health-hero.good { background: var(--accent); color: #000; }
+.health-hero.good h2 { color: #000; }
+.health-hero.good p { color: #0a4a44; }
+.health-hero.good .strength.big i.on { background: #000; }
+#v-health .rows .user { color: var(--error); }
+
+/* trash rows hold a Restore button instead of opening */
+.row.static { cursor: default; }
+#v-trash .rows li { padding-right: 14px; }
+
+/* Ctrl+K palette */
+.palette-scrim { position: absolute; inset: 0; z-index: 40; display: grid; justify-items: center; align-items: start; padding-top: 72px; background: rgba(0, 0, 0, .45); }
+.palette { width: 460px; border: 1px solid var(--fg); background: var(--bg); box-shadow: 8px 8px 0 #000; }
+.dark .palette { box-shadow: 8px 8px 0 var(--accent); }
+.palette input { width: 100%; min-height: 56px; padding: 0 16px; border: 0; border-bottom: 1px solid var(--rule); font-size: 17px; outline: none; }
+#pal-list { max-height: 336px; overflow: auto; }
+#pal-list li { display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 6px 16px; cursor: pointer; }
+#pal-list li svg { width: 18px; height: 18px; flex: none; }
+#pal-list li .user { display: block; font-size: 12px; color: var(--muted); }
+#pal-list li[aria-selected="true"] { background: var(--accent); color: #000; }
+#pal-list li[aria-selected="true"] .user { color: #0a4a44; }
+.pal-none { color: var(--muted); }
+.pal-foot { display: flex; gap: 16px; padding: 8px 16px; border-top: 1px solid var(--rule); font-size: 12px; color: var(--muted); }
+
+/* demo controls: only when this page is open in a tab, beside the popup */
+.demo-panel { display: none; }
+@media (min-width: 840px) {
+  body.wide { grid-template-columns: auto auto; gap: 24px; }
+  .demo-panel { display: grid; gap: 6px; align-self: center; width: 180px; }
+  .demo-panel .k { font-size: 12px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .demo-panel button, .demo-panel a { padding: 8px 10px; border: 1px solid var(--fg); background: var(--bg); color: var(--fg); font-size: 13px; text-align: left; text-decoration: none; }
+  .demo-panel button:hover, .demo-panel a:hover { background: var(--fg); color: var(--bg); }
+  .demo-panel a { margin-top: 8px; background: var(--accent); color: #000; border-color: #000; }
+}
+
+
+/* the grid itself is in theme.css */
+/* unlocking: a wave runs out from the middle while the password is checked */
+.lock-cells.busy > * { animation: cell-wave 1.1s calc(var(--d) * 90ms) infinite; }
+@keyframes cell-wave { 0%, 100% { background: none; border-color: var(--tile); color: var(--tile); } 30% { background: var(--tile-lit); border-color: var(--tile-lit); color: var(--cell-glyph); } }
+@media (prefers-reduced-motion: reduce) { .cells .lit, .lock-cells.busy > * { animation: none; } }
+
+/* health: one cell per login, teal when fine, red when it needs work */
+.login-cells { --cell: 30px; --tile: #333; --tile-lit: var(--accent); --cell-glyph: #000; flex: none; }
+.login-cells > * { cursor: pointer; }
+.login-cells .bad { border-color: #ff8a80; color: #ff8a80; }
+.login-cells > *:hover { background: #fff; border-color: #fff; color: #000; }
+.login-cells :focus-visible { outline-color: #fff; }
+.health-hero.good .login-cells { --tile-lit: #000; --cell-glyph: var(--accent); }
+
+/* unlocked: the shackle's right leg goes dark, so the padlock reads as open */
+.lock-cells.open .leg { border-color: var(--tile); background: none; color: var(--tile); transition: background-color .25s, border-color .25s, color .25s; }
+
+/* ---- motion: every animation here means something, and all of it stops for reduced motion ---- */
+
+/* the right-hand pane crossfades and rises slightly when you change item or tab (View Transitions) */
+.pane { view-transition-name: pane; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .14s; }
+::view-transition-old(pane) { animation: .09s ease-in both vt-out; }
+::view-transition-new(pane) { animation: .2s cubic-bezier(.2, 0, 0, 1) both vt-in; }
+@keyframes vt-out { to { opacity: 0; } }
+@keyframes vt-in { from { opacity: 0; transform: translateY(8px); } }
+
+/* wrong password: the padlock flashes red, the field shakes */
+.lock-cells.shown.wrong .lit, .lock-cells.wrong .lit { animation: cell-wrong .6s ease-out; }
+@keyframes cell-wrong { 15%, 45% { background: var(--error-on-panel); border-color: var(--error-on-panel); color: var(--panel); } }
+.shake { animation: shake .32s ease-in-out; }
+@keyframes shake { 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+
+/* after unlock the rows rise in, one after another */
+.entering .rows li, .entering .hero-rows li { animation: row-in .28s calc(.12s + var(--n, 0) * 22ms) cubic-bezier(.2, 0, 0, 1) backwards; }
+@keyframes row-in { from { opacity: 0; transform: translateY(8px); } }
+
+/* copied: the button turns into a teal check for a moment */
+.act.copied { background: var(--accent); color: #000; animation: pop .22s ease-out; }
+@keyframes pop { 50% { transform: scale(1.15); } }
+
+/* the palette pops in */
+.palette-scrim { animation: fade .12s ease-out; }
+.palette { animation: palette-in .16s cubic-bezier(.2, 0, 0, 1); }
+@keyframes fade { from { opacity: 0; } }
+@keyframes palette-in { from { opacity: 0; transform: translateY(-8px) scale(.98); } }
+
+/* a new toast already rises (popup.css); the health count and badge pop when they change */
+.rail .badge { animation: pop .3s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rail-marker { transition: none; }
+  .lock-cells.wrong .lit, .shake, .entering .rows li, .entering .hero-rows li, .act.copied, .palette-scrim, .palette, .rail .badge { animation: none; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
+
+/* site icons: on a plain white square so coloured logos don't fight the black and teal; the letter stays as the fallback */
+.avatar.has-icon { background: #fff; box-shadow: inset 0 0 0 1px var(--rule); }
+.avatar img { display: block; width: 20px; height: 20px; object-fit: contain; }
+.avatar.big.has-icon { box-shadow: none; }
+.avatar.big img { width: 32px; height: 32px; }
+
+/* import */
+.drop { display: grid; justify-items: center; gap: 8px; margin: 20px; padding: 32px 24px; border: 2px dashed var(--field); text-align: center; cursor: pointer; transition: border-color .15s, background-color .15s; }
+.drop:hover, .drop.over, .drop:focus-within { border-color: var(--fg); border-style: solid; background: var(--hover); }
+.drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.drop .drop-icon { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 4px; background: var(--accent); color: #000; }
+.drop .drop-icon svg { width: 22px; height: 22px; }
+.drop .muted { max-width: 34ch; font-size: 13px; }
+.import-note { display: flex; gap: 8px; align-items: center; margin: 0 20px; font-size: 13px; color: var(--muted); }
+.import-note svg { width: 16px; height: 16px; flex: none; }
+.link.pad, .btn.pad { margin: 14px 20px; }
+.import-rows { max-height: 300px; overflow: auto; }
+.import-rows .row > svg { width: 18px; height: 18px; flex: none; color: var(--fg); }
+.import-rows .skip .text { opacity: .55; }
+.import-rows .text { flex: 1; }
+.why { flex: none; margin-left: auto; padding: 2px 8px; border: 1px solid var(--rule); font-size: 12px; color: var(--muted); }
+.import-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--rule); }
+
+/* export */
+.segmented.two { grid-template-columns: repeat(2, 1fr); }
+.export-form .setting { padding: 14px 20px; }
+.export-form .hint { font-size: 13px; color: var(--muted); }
+
+.segmented.three { grid-template-columns: repeat(3, 1fr); }
+.import-note.pad { margin: 16px 20px; }

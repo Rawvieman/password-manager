@@ -1,0 +1,167 @@
+/* Chrome sizes the popup to the body, up to 800 x 600. 380 x 580 is about what Bitwarden uses. */
+body { width: 380px; height: 580px; overflow: hidden; }
+/* Opened as a normal tab instead: show the popup on a board. */
+@media (min-width: 500px) {
+  body { width: auto; height: auto; min-height: 100vh; display: grid; place-items: center; background: var(--board); }
+  .popup { border: 1px solid var(--fg); }
+}
+
+.popup { position: relative; display: flex; flex-direction: column; width: 380px; height: 580px; overflow: hidden; background: var(--bg); }
+.view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.body { flex: 1; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--field) transparent; }
+.foot { display: flex; gap: 8px; flex: none; padding: 12px 14px; border-top: 1px solid var(--rule); }
+.foot .btn:first-child { flex: 1; }
+.foot .btn.danger { flex: none; }
+
+.mark { flex: none; width: 22px; height: 22px; }
+.bar .icon-btn { width: 36px; height: 36px; }
+
+/* square icon button that sits inside a field, after the input */
+.icon-field { display: grid; place-items: center; flex: none; width: 44px; border: 1px solid var(--field); border-left: 0; background: var(--bg); color: var(--fg); }
+.icon-field svg { width: 18px; height: 18px; }
+.icon-field:hover { background: var(--hover); }
+.icon-field[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+.unlock .icon-field { background: #fff; color: #000; }
+.dark .unlock .icon-field { background: var(--bg); color: var(--fg); }
+
+/* square solid button holding only an icon */
+.btn.square { flex: none; width: 44px; padding: 0; }
+.btn.square svg { width: 20px; height: 20px; }
+
+/* locked: the whole popup is the brand panel, like the site's hero */
+.unlock { flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 24px 24px 20px; background: var(--panel); color: var(--on-panel); --error: var(--error-on-panel); --tile-size: 22px; }
+.unlock h1 { font-size: 52px; line-height: .95; letter-spacing: -.05em; color: var(--panel-heading); }
+.unlock .who { margin-top: -8px; }
+.unlock .bottom { margin-top: auto; display: grid; gap: 10px; }
+.unlock input { background: #fff; color: #000; }
+.dark .unlock input { background: var(--bg); color: var(--fg); }
+.unlock .hint { color: inherit; }
+.unlock .status { font-size: 13px; }
+.unlock .status:empty { display: none; }
+
+/* vault list */
+.search { position: sticky; top: 0; z-index: 1; display: flex; gap: 8px; padding: 12px 14px; background: var(--bg); border-bottom: 1px solid var(--rule); }
+.section-label { display: flex; align-items: center; gap: 8px; padding: 14px 14px 6px; font-size: 12px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.rows li { position: relative; display: flex; align-items: center; gap: 4px; padding-right: 10px; border-bottom: 1px solid var(--rule); }
+.rows li:hover, .rows li:focus-within { background: var(--hover); }
+.rows li:hover::before, .rows li:focus-within::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--accent); }
+.row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 10px 6px 10px 14px; border: 0; background: none; color: inherit; text-align: left; }
+.row :focus-visible, .row:focus-visible { outline-offset: -3px; }
+.avatar { display: grid; place-items: center; flex: none; width: 32px; height: 32px; background: var(--avatar); color: var(--accent); font-weight: 600; font-size: 14px; }
+.row .text { min-width: 0; }
+.row .name { display: block; font-weight: 500; }
+.row .user { display: block; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* row actions: Fill is always there on this site's logins; copy appears on hover or focus */
+.act { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border: 0; background: none; color: var(--fg); }
+.act svg { width: 18px; height: 18px; }
+.act:hover { background: var(--accent); color: #000; }
+.act.fill { border: 1px solid var(--fg); }
+.act.fill:hover { border-color: var(--accent); }
+.act.reveal-on-hover { opacity: 0; }
+.rows li:hover .reveal-on-hover, .rows li:focus-within .reveal-on-hover { opacity: 1; }
+
+.empty, .none { display: grid; align-content: center; gap: 14px; padding: 28px 24px; }
+.empty { min-height: 100%; }
+.empty h2 { font-size: 32px; line-height: 1; letter-spacing: -.04em; }
+.ghost-rows { display: grid; gap: 6px; margin-bottom: 10px; }
+.ghost-rows i { height: 14px; background: var(--rule); }
+.ghost-rows i:nth-child(2) { width: 70%; }
+.ghost-rows i:nth-child(3) { width: 45%; }
+.none { justify-items: start; }
+
+/* item */
+.field { display: grid; gap: 2px; padding: 12px 10px 12px 14px; border-bottom: 1px solid var(--rule); }
+.field .k, .setting .k { font-size: 12px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.field .v { display: flex; align-items: center; gap: 4px; min-height: 36px; font-size: 16px; }
+.field .v > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.field .act { width: 36px; height: 36px; }
+.secret { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .04em; }
+
+/* add / edit */
+.form { display: grid; align-content: start; gap: 14px; padding: 16px 14px; }
+
+/* generator */
+.gen { display: grid; align-content: start; gap: 18px; padding: 18px 14px; }
+.pw-box { display: flex; align-items: flex-start; gap: 4px; padding: 14px 6px 14px 14px; background: var(--accent); color: var(--on-accent); }
+.pw { flex: 1; min-height: 58px; font: 500 20px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.pw-box { --pw-digit: #0a4a44; --pw-symbol: #8a1d14; } /* on teal, in both themes */
+.icon-btn.on-accent { color: #000; }
+.icon-btn.on-accent:hover { background: #fff; color: #000; }
+.icon-btn.on-accent:focus-visible { outline-color: #000; }
+/* strength as the brand's tiles: more lit tiles, stronger password */
+.strength { display: grid; grid-template-columns: repeat(3, 9px); gap: 3px; flex: none; }
+.strength i { height: 9px; background: var(--rule); transition: background-color .2s; }
+.strength i.on { background: var(--fg); }
+.strength-row { display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 500; }
+.range { display: grid; gap: 6px; }
+.range .top-line { display: flex; justify-content: space-between; }
+.opts { display: grid; gap: 10px; }
+.opts label { display: flex; align-items: center; gap: 10px; font-weight: 400; font-size: 15px; cursor: pointer; }
+
+/* settings */
+.setting { display: grid; gap: 8px; margin: 0; padding: 14px; border: 0; border-bottom: 1px solid var(--rule); }
+.setting legend { float: left; width: 100%; margin-bottom: 8px; padding: 0; }
+.setting select { min-height: 40px; padding: 0 10px; border: 1px solid var(--field); border-radius: 0; background: var(--bg); color: var(--fg); font: inherit; }
+.setting .check { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; font-size: 15px; cursor: pointer; }
+.setting .check input { margin-top: 3px; flex: none; }
+.setting .check .hint { display: block; }
+.setting.links { justify-items: start; gap: 12px; }
+.segmented { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--fg); }
+.segmented label { position: relative; display: block; font-weight: 500; cursor: pointer; }
+.segmented label + label { border-left: 1px solid var(--fg); }
+.segmented input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.segmented span { display: grid; place-items: center; height: 38px; font-size: 14px; }
+.segmented input:checked + span { background: var(--fg); color: var(--bg); }
+.segmented input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -4px; }
+
+/* bottom tabs: Vault, Generator, Settings */
+.tabs { display: grid; grid-template-columns: repeat(3, 1fr); flex: none; border-top: 1px solid var(--rule); background: var(--bg); }
+.tabs button { position: relative; display: grid; justify-items: center; gap: 3px; padding: 9px 0 8px; border: 0; background: none; color: var(--muted); font-size: 12px; font-weight: 500; }
+.tabs svg { width: 20px; height: 20px; }
+.tabs button:hover { color: var(--fg); }
+.tabs button[aria-current="page"] { color: var(--fg); }
+.tabs button[aria-current="page"]::before { content: ""; position: absolute; inset: -1px 0 auto; height: 3px; background: var(--fg); }
+.tabs button:focus-visible { outline-offset: -3px; }
+
+/* toast: sits above the footer or tabs */
+.toast { position: absolute; left: 14px; right: 14px; bottom: 72px; z-index: 10; display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 14px; background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 500; animation: rise .18s ease-out; }
+.toast .text { flex: 1; }
+.toast .extra { font-weight: 400; }
+.toast .btn { border-color: #000; background: #000; color: #fff; }
+.toast .btn:hover { background: #fff; color: #000; }
+.toast :focus-visible { outline-color: #000; }
+@keyframes rise { from { transform: translateY(8px); opacity: 0; } }
+
+/* coloured password characters: digits teal-dark, symbols red, letters plain */
+.chars .d { color: var(--pw-digit); }
+.chars .s { color: var(--pw-symbol); }
+
+/* "On this site": the vault's one teal moment, like the site's hero bands */
+.site-hero { display: grid; gap: 4px; padding: 16px 14px 10px; background: var(--accent); color: var(--on-accent); }
+.site-hero .eyebrow { font-size: 12px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; }
+.site-hero h2 { font-size: 40px; line-height: .95; letter-spacing: -.05em; overflow-wrap: anywhere; }
+.hero-rows { display: grid; margin-top: 10px; }
+.hero-rows li { display: flex; align-items: center; gap: 4px; border-top: 1px solid rgba(0, 0, 0, .18); }
+.hero-rows .row { padding-left: 0; }
+.hero-rows .avatar { background: #000; color: var(--accent); }
+.hero-rows .user { color: #0a4a44; }
+.hero-rows :focus-visible { outline-color: #000; }
+.hero-fill { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border: 0; background: #000; color: var(--accent); }
+.hero-fill svg { width: 20px; height: 20px; }
+.hero-fill:hover { background: #fff; color: #000; }
+
+/* unlocking: the teal lock screen lifts away like a vault door, the hero is left behind */
+.view.leaving { position: absolute; inset: 0; z-index: 30; animation: lift .45s cubic-bezier(.7, 0, .25, 1) forwards; }
+@keyframes lift { to { transform: translateY(-100%); } }
+
+/* clipboard countdown drains along the bottom of the toast */
+.toast { overflow: hidden; }
+.drain { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: #000; transform-origin: left; animation: drain linear forwards; }
+@keyframes drain { to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .drain { animation: none; } }
+
+/* "/" focuses search: a key badge, hidden once you're typing */
+.search-field { position: relative; flex: 1; display: flex; }
+.search-field kbd { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--field); color: var(--muted); font: 500 12px/1 Figtree, system-ui, sans-serif; pointer-events: none; }
+.search-field input:focus + kbd, .search-field input:not(:placeholder-shown) + kbd { display: none; }

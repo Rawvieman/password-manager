@@ -1,20 +1,524 @@
-// ponytail: placeholder popup until step 4c brings in the two-column design
-import { API } from "./api";
-import { getSetupKey } from "./storage";
-import { $ } from "./ui";
+// The two-column popup: unlock, the vault list, an item, add and edit.
+import type { Item } from "@password-manager/sdk/item";
+import { ApiError } from "./api";
+import { NeedsSetup, WrongPassword, getUnlocked, lock, touch, unlock, type Unlocked } from "./session";
+import { getSetupKey, type SetupKey } from "./storage";
+import { $, PADLOCK, clearError, drawCells, esc, fieldError, transition } from "./ui";
+import { pull, save, type Entry } from "./vault";
 
-const key = await getSetupKey();
-if (key) {
-  $("#account").textContent = `Account: ${key.email}. Unlock comes in step 4c.`;
-  $("#account").hidden = false;
-} else {
-  $("#setup").hidden = false;
-  $("#setup").addEventListener("click", () => chrome.tabs.create({ url: chrome.runtime.getURL("setup.html") }));
+const $$ = <T extends HTMLElement = HTMLElement>(selector: string) => [...document.querySelectorAll<T>(selector)];
+const icon = (name: string) => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
+const DAY = 864e5;
+
+const host = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+};
+const urlOf = (item: Item) => item.urls[0] ?? "";
+// A password with digits and symbols coloured, so it's easy to read back or type.
+const charsHtml = (password: string) =>
+  `<span class="chars">${[...password]
+    .map((c) => (/[0-9]/.test(c) ? `<span class="d">${esc(c)}</span>` : /[a-z]/i.test(c) ? esc(c) : `<span class="s">${esc(c)}</span>`))
+    .join("")}</span>`;
+const ago = (ts: number) => {
+  const days = Math.floor((Date.now() - ts) / DAY);
+  if (days < 1) return "today";
+  if (days < 2) return "yesterday";
+  if (days < 60) return `${days} days ago`;
+  if (days < 730) return `${Math.floor(days / 30)} months ago`;
+  return `${Math.floor(days / 365)} years ago`;
+};
+
+// Site icons from Chrome's own favicon cache: no network request, so no one learns which sites you have.
+function avatar(item: Item, cls = "avatar") {
+  const letter = esc((item.name[0] ?? "?").toUpperCase());
+  const url = urlOf(item);
+  if (!/^https:/.test(url)) return `<span class="${cls}" aria-hidden="true">${letter}</span>`;
+  const src = chrome.runtime.getURL(`/_favicon/?pageUrl=${encodeURIComponent(url)}&size=32`);
+  return `<span class="${cls} has-icon" aria-hidden="true"><img src="${esc(src)}" alt="" width="20" height="20" data-letter="${letter}"></span>`;
+}
+document.addEventListener(
+  "error",
+  (event) => {
+    const img = event.target as HTMLImageElement;
+    if (!img.matches?.(".avatar img")) return;
+    img.parentElement!.classList.remove("has-icon");
+    img.parentElement!.append(img.dataset.letter!);
+    img.remove();
+  },
+  true,
+);
+
+// ---- state -----------------------------------------------------------------
+
+let key: SetupKey | undefined;
+let session: Unlocked | undefined;
+let entries: Entry[] = [];
+let current: Entry | null = null; // open in the right-hand pane
+let editing: Entry | null = null; // being edited; null for a new one
+let site = ""; // the active tab's host, for "logins for this site"
+
+const byId = (id: string) => entries.find((e) => e.id === id)!;
+
+function announce(text: string) {
+  $("#announce").textContent = "";
+  requestAnimationFrame(() => ($("#announce").textContent = text));
 }
 
-try {
-  const res = await fetch(`${API}/health`);
-  $("#status").textContent = res.ok ? `Server: ${await res.text()}` : `Server error ${res.status}`;
-} catch {
-  $("#status").textContent = "Can't reach the server. Is `just dev` running?";
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+function toast(text: string) {
+  clearTimeout(toastTimer);
+  $("#toast-text").textContent = text;
+  $("#toast-extra").textContent = "";
+  $("#toast-action").hidden = true;
+  $("#toast-drain").hidden = true;
+  $("#toast").hidden = false;
+  announce(text);
+  toastTimer = setTimeout(() => ($("#toast").hidden = true), 4000);
 }
+
+function nudge(el: HTMLElement, name: string) {
+  el.classList.remove(name);
+  void el.offsetWidth; // restart the animation
+  el.classList.add(name);
+  el.addEventListener("animationend", () => el.classList.remove(name), { once: true });
+}
+
+/** The list stays on the left once unlocked; every other view opens in the right-hand pane. */
+function show(id: string, focus?: HTMLElement) {
+  for (const view of $$(".view")) view.hidden = view.id !== id;
+  if (id !== "v-locked") {
+    $("#v-vault").hidden = false;
+    $("#v-none").hidden = id !== "v-vault";
+  }
+  $("#tabs").hidden = id === "v-locked";
+  const tab = $('[data-tab="v-vault"]');
+  tab.setAttribute("aria-current", "page");
+  $("#rail-marker").style.transform = `translateY(${tab.offsetTop}px)`;
+  $("#rail-marker").style.height = `${tab.offsetHeight}px`;
+  markSelected();
+  (focus ?? $(`#${id} h1`))?.focus();
+}
+
+function markSelected() {
+  const open = !$("#v-item").hidden && current;
+  for (const row of $$("[data-open]")) {
+    if (open && row.dataset.open === current!.id) row.setAttribute("aria-current", "true");
+    else row.removeAttribute("aria-current");
+  }
+}
+
+/** Anything that fails with 401 means the session ended: lock, and say why. */
+async function guard<T>(work: () => Promise<T>): Promise<T | undefined> {
+  try {
+    if (session) await touch(session);
+    return await work();
+  } catch (e) {
+    if ((e instanceof ApiError && e.status === 401) || /: 401$/.test(String((e as Error).message))) {
+      await lock();
+      session = undefined;
+      showLocked("Your session ended. Unlock to keep going.");
+      return undefined;
+    }
+    console.error(e);
+    toast(e instanceof TypeError ? "Can't reach the server. Try again in a moment." : "Something went wrong. Try again.");
+    return undefined;
+  }
+}
+
+// ---- locked ----------------------------------------------------------------
+
+function showLocked(notice = "") {
+  current = editing = null;
+  entries = [];
+  $("#lock-cells").classList.remove("open");
+  $("#lock-notice").textContent = notice;
+  $("#lock-notice").hidden = !notice;
+  const hasAccount = Boolean(key);
+  $("#lock-title").textContent = hasAccount ? "Locked." : "Hello.";
+  $("#who").textContent = key?.email ?? "No account on this browser yet.";
+  for (const el of $$("#unlock-form .bottom > .field-group:not(#email-group), #unlock-btn")) el.hidden = !hasAccount;
+  $("#setup-link").textContent = hasAccount ? "New here? Create an account" : "Create an account";
+  $("#setup-link").className = hasAccount ? "link" : "btn block";
+  show("v-locked", hasAccount ? $("#master") : $("#setup-link"));
+}
+
+function setBusy(busy: boolean) {
+  $("#unlock-form").setAttribute("aria-busy", String(busy));
+  $("#lock-cells").classList.toggle("busy", busy);
+  $("#lock-title").textContent = busy ? "Unlocking…" : "Locked.";
+  $<HTMLInputElement>("#master").disabled = busy;
+  $<HTMLButtonElement>("#unlock-btn").disabled = busy;
+  $("#unlock-btn").textContent = busy ? "Checking your password" : "Unlock";
+  $("#unlock-status").textContent = busy ? "This takes a second on purpose: it makes guessing slow." : "";
+}
+
+$("#unlock-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const master = $<HTMLInputElement>("#master");
+  if (!master.value) return void fieldError(master, "Enter your master password.").focus();
+  clearError(master);
+  setBusy(true);
+  try {
+    session = await unlock(master.value, key!);
+  } catch (e) {
+    setBusy(false);
+    const message =
+      e instanceof WrongPassword
+        ? "That password didn't unlock the vault. Check Caps Lock and try again."
+        : e instanceof NeedsSetup
+          ? "Your vault key changed on another device. Setting up this browser again isn't built yet."
+          : e instanceof ApiError && e.status === 429
+            ? `Too many tries. Wait ${e.retryAfter || "a few"} seconds and try again.`
+            : e instanceof TypeError
+              ? "Can't reach the server. Check your connection and try again."
+              : "Couldn't unlock. Try again in a moment.";
+    if (!(e instanceof WrongPassword)) console.error(e);
+    nudge($("#lock-cells"), "wrong");
+    nudge(master.closest<HTMLElement>(".with-toggle")!, "shake");
+    return void fieldError(master, message).focus();
+  }
+  master.value = "";
+  setBusy(false);
+  // the shackle opens, then the lock screen lifts away
+  if (!reducedMotion()) {
+    $("#lock-cells").classList.add("open");
+    await sleep(380);
+  }
+  await openVault(true);
+});
+
+async function openVault(animate: boolean) {
+  const got = await guard(() => pull(session!));
+  if (!got) return;
+  entries = got.entries;
+  if (got.unreadable) console.warn(`${got.unreadable} items couldn't be decrypted and are hidden`);
+  $<HTMLInputElement>("#q").value = "";
+  renderList();
+  if (animate) nudge($("#list"), "entering");
+  current = entries.find((e) => canFill(e.item)) ?? null;
+  if (current) {
+    renderItem();
+    show("v-item", $("#q"));
+  } else show("v-vault", $("#q"));
+  renderSync();
+  if (!animate || reducedMotion()) return;
+  const locked = $("#v-locked");
+  locked.hidden = false;
+  locked.classList.add("leaving");
+  locked.addEventListener(
+    "animationend",
+    () => {
+      locked.classList.remove("leaving");
+      locked.hidden = true;
+    },
+    { once: true },
+  );
+}
+
+function renderSync() {
+  $("#sync").innerHTML = `<span class="state"><i class="dot synced"></i>Synced just now</span>`;
+}
+
+// ---- vault list ------------------------------------------------------------
+
+const canFill = (item: Item) => Boolean(site) && item.urls.some((u) => host(u) === site);
+
+function rows(list: Entry[]) {
+  return `<ul class="rows">${list
+    .map(
+      (e, n) => `<li style="--n:${n}">
+        <button class="row" type="button" data-open="${e.id}">
+          ${avatar(e.item)}
+          <span class="text"><span class="name">${esc(e.item.name)}</span><span class="user">${esc(e.item.username || host(urlOf(e.item)))}</span></span>
+        </button>
+        <button class="act reveal-on-hover" type="button" data-copy-row="${e.id}" aria-label="Copy password for ${esc(e.item.name)}" title="Copy password">${icon("key")}</button>
+      </li>`,
+    )
+    .join("")}</ul>`;
+}
+
+// ponytail: Fill needs the content script (a later step); until then the site block copies the password
+function siteHero(list: Entry[]) {
+  return `<section class="site-hero" aria-labelledby="hero-title">
+    <p class="eyebrow">${list.length} ${list.length === 1 ? "login" : "logins"} for</p>
+    <h2 id="hero-title">${esc(site)}</h2>
+    <ul class="hero-rows">${list
+      .map(
+        (e) => `<li>
+          <button class="row" type="button" data-open="${e.id}">
+            ${avatar(e.item)}
+            <span class="text"><span class="name">${esc(e.item.name)}</span><span class="user">${esc(e.item.username)}</span></span>
+          </button>
+          <button class="hero-fill" type="button" data-copy-row="${e.id}" aria-label="Copy password for ${esc(e.item.name)}" title="Copy password">${icon("key")}</button>
+        </li>`,
+      )
+      .join("")}</ul>
+  </section>`;
+}
+
+let results: Entry[] = []; // what the list shows, in order: arrow keys move through it
+function renderList() {
+  const query = $<HTMLInputElement>("#q").value.trim().toLowerCase();
+  const all = [...entries].sort((a, b) => a.item.name.localeCompare(b.item.name));
+  const list = $("#list");
+  $(".search").hidden = all.length === 0;
+  $("#none-title").textContent = all.length ? "Pick a login." : "Your vault is empty.";
+
+  if (!all.length) {
+    results = [];
+    list.innerHTML = `<div class="empty">
+      <div class="ghost-rows" aria-hidden="true"><i></i><i></i><i></i></div>
+      <h2>Nothing here yet.</h2>
+      <p class="muted">Add your first login to get started.</p>
+      <button class="btn block" type="button" data-go="new">${icon("plus")}Add your first login</button>
+    </div>`;
+    return;
+  }
+
+  const found = all.filter((e) => [e.item.name, e.item.username, ...e.item.urls].some((f) => f.toLowerCase().includes(query)));
+  if (!found.length) {
+    results = [];
+    list.innerHTML = `<div class="none">
+      <p>No items match “${esc(query)}”.</p>
+      <button class="btn ghost small" type="button" data-go="new-named">${icon("plus")}Add “${esc(query)}”</button>
+    </div>`;
+    announce("No items match");
+    return;
+  }
+
+  const here = query ? [] : found.filter((e) => canFill(e.item));
+  results = [...here, ...found.filter((e) => !here.includes(e))];
+  list.innerHTML =
+    (here.length ? siteHero(here) : "") +
+    `<p class="section-label">${query ? `${found.length} ${found.length === 1 ? "result" : "results"}` : `All items · ${found.length}`}</p>${rows(found)}`;
+  if (query) announce(`${found.length} ${found.length === 1 ? "result" : "results"}`);
+  markSelected();
+}
+
+$("#q").addEventListener("input", renderList);
+
+// Focus stays in search; Up/Down open the next result, Enter copies its password.
+$("#q").addEventListener("keydown", (event) => {
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    if (!results.length) return;
+    event.preventDefault();
+    const at = current ? results.indexOf(current) : -1;
+    const next = at < 0 ? 0 : (at + (event.key === "ArrowDown" ? 1 : -1) + results.length) % results.length;
+    transition(() => {
+      current = results[next];
+      renderItem();
+      show("v-item", $("#q"));
+    });
+    document.querySelector(`[data-open="${current?.id}"][aria-current]`)?.scrollIntoView({ block: "nearest" });
+    announce(`${current!.item.name}, ${current!.item.username}`);
+  }
+  if (event.key === "Enter" && current && !$("#v-item").hidden) {
+    event.preventDefault();
+    copy("Password", current.item.password);
+  }
+});
+
+// ---- item ------------------------------------------------------------------
+
+function openItem(id: string) {
+  current = byId(id);
+  renderItem();
+  show("v-item");
+}
+
+function renderItem() {
+  const { item } = current!;
+  $("#item-title").textContent = item.name;
+  $("#item-avatar").outerHTML = avatar(item, "avatar big").replace("<span ", '<span id="item-avatar" ');
+  $("#item-sub").textContent = host(urlOf(item));
+  const field = (label: string, value: string) => `<div class="field"><span class="k">${label}</span><span class="v">${value}</span></div>`;
+  $("#item-fields").innerHTML = [
+    field(
+      "Username",
+      `<span>${esc(item.username) || '<span class="muted">None</span>'}</span>${
+        item.username ? `<button class="act" type="button" data-copy="username" aria-label="Copy username" title="Copy username">${icon("copy")}</button>` : ""
+      }`,
+    ),
+    field(
+      "Password",
+      `<span class="secret" id="item-password">••••••••••••</span><button class="act" type="button" data-show-password aria-label="Show password" aria-pressed="false" title="Show password">${icon("eye")}</button><button class="act" type="button" data-copy="password" aria-label="Copy password" title="Copy password">${icon("copy")}</button>`,
+    ),
+    field(
+      "Website",
+      urlOf(item)
+        ? `<a class="link" href="${esc(urlOf(item))}" target="_blank" rel="noopener noreferrer">${esc(host(urlOf(item)) || urlOf(item))}</a>`
+        : '<span class="muted">None</span>',
+    ),
+    item.notes ? field("Notes", `<span>${esc(item.notes)}</span>`) : "",
+    field("Changed", `<span class="muted">${ago(item.updated_at)}</span>`),
+  ].join("");
+  const keys = (k: string[], label: string) => `<span>${k.map((x) => `<kbd>${x}</kbd>`).join("")} ${label}</span>`;
+  $("#item-keys").innerHTML = keys(["Enter"], "Copy password") + keys([MOD, "E"], "Edit");
+}
+
+function setEye(button: HTMLElement, shown: boolean) {
+  button.setAttribute("aria-pressed", String(shown));
+  button.title = shown ? "Hide password" : "Show password";
+  button.innerHTML = icon(shown ? "eye-off" : "eye");
+}
+
+// ponytail: the clipboard isn't cleared after 30 s yet; that needs the service worker, because the popup closes
+async function copy(label: string, value: string, button?: HTMLElement) {
+  try {
+    await navigator.clipboard.writeText(value);
+  } catch {
+    return toast("Couldn't copy. Click inside the popup and try again.");
+  }
+  toast(`${label} copied`);
+  if (!button) return;
+  const html = button.innerHTML;
+  button.innerHTML = icon("check");
+  button.classList.add("copied");
+  setTimeout(() => {
+    button.innerHTML = html;
+    button.classList.remove("copied");
+  }, 1400);
+}
+
+async function trash() {
+  const entry = current!;
+  const done = await guard(() => save(session!, entry, { ...entry.item, updated_at: Date.now() }, true));
+  if (!done) return;
+  entries = entries.filter((e) => e.id !== entry.id);
+  current = null;
+  renderList();
+  show("v-vault", $("#q"));
+  toast(`Moved ${entry.item.name} to trash`);
+}
+
+// ---- add / edit ------------------------------------------------------------
+
+const f = <T extends HTMLElement = HTMLInputElement>(id: string) => $<T>(`#f-${id}`);
+
+function openEdit(entry: Entry | null, name = "") {
+  editing = entry;
+  $("#edit-title").textContent = entry ? `Edit ${entry.item.name}` : "New item";
+  f("name").value = entry?.item.name ?? name;
+  f("username").value = entry?.item.username ?? "";
+  f("password").value = entry?.item.password ?? "";
+  f("url").value = entry ? urlOf(entry.item) : name || !site ? "" : `https://${site}`;
+  f<HTMLTextAreaElement>("notes").value = entry?.item.notes ?? "";
+  f("password").type = "password";
+  setEye($('[data-reveal="f-password"]'), false);
+  clearError(f("name"));
+  show("v-edit", f("name"));
+}
+
+$("#edit-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = f("name").value.trim();
+  if (!name) return void fieldError(f("name"), "Give it a name, like the site it's for.").focus();
+  let url = f("url").value.trim();
+  if (url && !/^[a-z]+:\/\//i.test(url)) url = `https://${url}`;
+  let origin = "";
+  try {
+    origin = url ? new URL(url).origin : "";
+  } catch {
+    // not a web address: keep it out of urls, which hold exact origins
+  }
+  const item: Item = {
+    name,
+    username: f("username").value.trim(),
+    password: f("password").value,
+    urls: origin && origin !== "null" ? [origin] : [],
+    notes: f<HTMLTextAreaElement>("notes").value.trim(),
+    updated_at: Date.now(),
+  };
+  const button = $<HTMLButtonElement>('#v-edit [type="submit"]');
+  button.disabled = true;
+  const done = await guard(() => save(session!, editing, item));
+  button.disabled = false;
+  if (!done) return;
+  entries = [...entries.filter((e) => e.id !== done.entry.id), done.entry];
+  current = done.entry;
+  renderItem();
+  renderList();
+  show("v-item");
+  toast(done.lost && done.entry.item !== item ? "Another device saved a newer version, so that one was kept." : "Saved");
+});
+
+function back() {
+  if (!$("#v-edit").hidden) return editing ? (renderItem(), show("v-item")) : show("v-vault", $("#q"));
+}
+
+// ---- clicks and keys -------------------------------------------------------
+
+async function go(where: string) {
+  if (where === "back") return back();
+  if (where === "new") return openEdit(null);
+  if (where === "new-named") return openEdit(null, $<HTMLInputElement>("#q").value.trim());
+  if (where === "edit") return openEdit(current);
+  if (where === "trash") return trash();
+  if (where === "setup") return void chrome.tabs.create({ url: chrome.runtime.getURL("setup.html") });
+  if (where === "lock") {
+    const u = session;
+    session = undefined;
+    showLocked();
+    await lock(u);
+  }
+}
+
+document.addEventListener("click", (event) => {
+  const el = (event.target as Element).closest<HTMLElement>("button, a");
+  if (!el) return;
+  const d = el.dataset;
+  if (d.go) transition(() => void go(d.go!));
+  else if (d.open) transition(() => openItem(d.open!));
+  else if (d.tab) transition(() => show("v-vault", $("#q")));
+  else if (d.copyRow) copy("Password", byId(d.copyRow).item.password, el);
+  else if (d.copy === "username") copy("Username", current!.item.username, el);
+  else if (d.copy === "password") copy("Password", current!.item.password, el);
+  else if (d.showPassword !== undefined) {
+    const shown = el.getAttribute("aria-pressed") !== "true";
+    setEye(el, shown);
+    $("#item-password").innerHTML = shown ? charsHtml(current!.item.password) : "••••••••••••";
+  } else if (d.reveal) {
+    const input = $<HTMLInputElement>(`#${d.reveal}`);
+    const shown = input.type === "password";
+    input.type = shown ? "text" : "password";
+    setEye(el, shown);
+  }
+});
+
+document.addEventListener("keydown", (event) => {
+  const unlocked = !$("#tabs").hidden;
+  const mod = event.ctrlKey || event.metaKey;
+  const active = document.activeElement as HTMLElement;
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) && active !== $("#q");
+  if (unlocked && mod && event.key.toLowerCase() === "e" && !$("#v-item").hidden && !typing) {
+    event.preventDefault();
+    return openEdit(current);
+  }
+  if (event.key === "Escape" && !$("#v-edit").hidden) {
+    event.preventDefault();
+    return transition(back);
+  }
+  if (event.key === "/" && unlocked && !typing && active !== $("#q")) {
+    event.preventDefault();
+    $("#q").focus();
+  }
+});
+
+// ---- start -----------------------------------------------------------------
+
+drawCells($("#lock-cells"), PADLOCK);
+drawCells($("#none-cells"), PADLOCK);
+
+const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+site = /^https?:/.test(tab?.url ?? "") ? host(tab!.url!) : "";
+key = await getSetupKey();
+session = key ? await getUnlocked() : undefined;
+if (session) await openVault(false);
+else showLocked();
