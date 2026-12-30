@@ -1,0 +1,20 @@
+{
+  "name": "@password-manager/extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite build --watch --mode development",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.10",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "dependencies": {
+    "@password-manager/sdk": "workspace:*",
+    "@serenity-kit/opaque": "1.1.0"
+  }
+}

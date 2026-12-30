@@ -1,0 +1,157 @@
+/* Shared theme: Selora Tech's site (white, black, teal, Figtree, square corners). */
+@font-face { font-family: Figtree; src: url(figtree.woff2) format("woff2"); font-weight: 300 900; font-display: swap; }
+
+/* Semantic tokens: components use these, never raw hex. */
+:root {
+  color-scheme: light;
+  --bg: #fff;
+  --fg: #000;
+  --muted: #555;            /* 7.5:1 on white, 4.8:1 on teal */
+  --rule: #d9d9d9;
+  --field: #767676;
+  --accent: #76e1d6;        /* a background behind black text; never text on white (1.6:1) */
+  --on-accent: #000;
+  --primary: #000;
+  --on-primary: #fff;
+  --panel: #76e1d6;
+  --on-panel: #000;
+  --panel-heading: #000;
+  --tile: #58bdb3;
+  --tile-lit: #000;
+  --cell-glyph: #76e1d6;    /* the keyhole inside a lit cell */
+  --error: #b42318;
+  --error-on-panel: #8a1d14; /* #b42318 is only 4.2:1 on teal */
+  --board: #ececec;
+  --pw-digit: #0b6b63;      /* coloured password characters: 6.4:1 on white */
+  --pw-symbol: #b42318;
+  --avatar: #000;
+  --hover: #f2f2f2;
+}
+.dark {
+  color-scheme: dark;
+  --bg: #0a0a0a;
+  --fg: #fff;
+  --muted: #a3a3a3;
+  --rule: #333;
+  --field: #8a8a8a;
+  --primary: #76e1d6;
+  --on-primary: #000;
+  --panel: #0a0a0a;
+  --on-panel: #fff;
+  --panel-heading: #76e1d6;
+  --tile: #1f4440;
+  --tile-lit: #76e1d6;
+  --cell-glyph: #000;
+  --error: #ff8a80;
+  --error-on-panel: #ff8a80;
+  --board: #1a1a1a;
+  --pw-digit: #76e1d6;
+  --pw-symbol: #ff8a80;
+  --avatar: #222;
+  --hover: #161616;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 400 15px/1.5 Figtree, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+h1, h2, h3 { font-weight: 500; text-wrap: balance; }
+h1:focus { outline: none; }
+svg { display: block; }
+button { cursor: pointer; font: inherit; }
+:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* black bar with the teal mark, like the site's header */
+.bar { display: flex; align-items: center; gap: 10px; flex: none; height: 52px; padding: 0 6px 0 14px; background: #000; color: #fff; border-bottom: 1px solid var(--rule); }
+.bar .title { flex: 1; min-width: 0; font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar :focus-visible { outline-color: #fff; }
+.mark { flex: none; width: 22px; height: 22px; }
+.icon-btn { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border: 0; background: none; color: var(--accent); }
+.icon-btn svg { width: 20px; height: 20px; }
+.icon-btn:hover { color: #fff; }
+.icon-btn.back { margin-left: -10px; }
+.icon-btn.back svg { width: 22px; height: 22px; }
+
+/* buttons: solid, square, invert on hover */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border: 1px solid var(--primary); border-radius: 0; background: var(--primary); color: var(--on-primary); font: 500 15px/1 Figtree, system-ui, sans-serif; text-decoration: none; white-space: nowrap; transition: background-color .15s, color .15s, border-color .15s; }
+.btn:hover { background: var(--bg); color: var(--fg); }
+.btn svg { width: 18px; height: 18px; }
+.btn.accent { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.accent:hover { background: #fff; border-color: #fff; color: #000; }
+.btn.ghost { background: var(--bg); border-color: var(--fg); color: var(--fg); }
+.btn.ghost:hover { background: var(--fg); color: var(--bg); }
+.btn.danger { background: var(--bg); border-color: var(--error); color: var(--error); }
+.btn.danger:hover { background: var(--error); color: var(--bg); }
+.btn.small { min-height: 36px; padding: 0 12px; font-size: 14px; }
+.btn.block { width: 100%; }
+.btn[disabled] { background: transparent; border-color: var(--field); color: var(--muted); cursor: progress; }
+
+/* fields */
+label, .label-text { font-weight: 500; font-size: 14px; }
+.field-group { display: grid; gap: 6px; }
+input[type=text], input[type=email], input[type=password], input[type=search], textarea {
+  width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--field); border-radius: 0;
+  background: var(--bg); color: var(--fg); font: 400 15px/1.4 Figtree, system-ui, sans-serif;
+}
+textarea { min-height: 72px; resize: vertical; }
+input::placeholder, textarea::placeholder { color: var(--muted); }
+input:focus-visible, textarea:focus-visible { outline-offset: 0; border-color: var(--fg); }
+input[disabled] { opacity: .6; }
+input[aria-invalid="true"] { border: 2px solid var(--error); }
+.with-toggle { display: flex; }
+.with-toggle input { flex: 1; min-width: 0; border-right: 0; }
+.with-toggle .btn { min-height: 44px; border-color: var(--field); }
+.with-toggle .btn + .btn { border-left: 0; }
+.error { display: flex; gap: 6px; align-items: flex-start; color: var(--error); font-size: 14px; font-weight: 500; }
+.error svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.hint { color: var(--muted); font-size: 13px; }
+input[type=checkbox], input[type=range] { accent-color: var(--fg); }
+input[type=checkbox] { width: 18px; height: 18px; margin: 0; }
+
+.link { color: inherit; font-weight: 500; text-underline-offset: 5px; text-decoration-thickness: 1px; }
+.link:hover { text-decoration-thickness: 3px; }
+button.link { padding: 0; border: 0; background: none; text-decoration: underline; }
+.muted { color: var(--muted); }
+.tag { display: inline-block; padding: 3px 7px; background: var(--fg); color: var(--bg); font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; white-space: nowrap; }
+
+/* Logo tiles: still while idle, lit one by one while working, lit for good when done. */
+.tiles { display: grid; grid-template-columns: repeat(3, var(--tile-size, 26px)); gap: 4px; }
+.tiles i { height: var(--tile-size, 26px); background: var(--tile); }
+.tiles i:nth-child(5) { background: var(--tile-lit); }
+.tiles.busy i { animation: light 1.4s calc(var(--i) * 70ms) infinite; }
+.tiles.done i { animation: light-once .45s calc(var(--i) * 80ms) both; }
+@keyframes light { 0%, 10% { background: var(--tile); } 25%, 70% { background: var(--tile-lit); } 85%, 100% { background: var(--tile); } }
+@keyframes light-once { from { background: var(--tile); } to { background: var(--tile-lit); } }
+@media (prefers-reduced-motion: reduce) {
+  .tiles.busy i, .tiles.done i { animation: none; background: var(--tile-lit); }
+  * { transition: none !important; }
+}
+
+/* a field with buttons attached gets one focus ring around the whole group */
+.with-toggle:focus-within { outline: 2px solid var(--fg); outline-offset: 2px; }
+.with-toggle input:focus-visible { outline: none; }
+
+/* an invalid field with a button attached turns red as one piece, focus ring included */
+.with-toggle:has([aria-invalid="true"]) > * { border: 2px solid var(--error); }
+.with-toggle:has([aria-invalid="true"]) > * + * { border-left: 0; }
+.with-toggle:has([aria-invalid="true"]) input { border-right: 0; }
+.with-toggle:has([aria-invalid="true"]):focus-within { outline-color: var(--error); }
+
+/* ---- the website's grid: square cells, each with a small keyhole; lit cells draw a big one ---- */
+.cells { display: grid; grid-template-columns: repeat(var(--cols), var(--cell, 36px)); gap: calc(var(--cell, 36px) * .18); }
+.cells > * { display: grid; place-items: center; aspect-ratio: 62 / 66; padding: 0; border: 2px solid var(--tile); background: none; color: var(--tile); }
+.cells svg { width: 46%; height: 46%; }
+.cells .lit { border-color: var(--tile-lit); background: var(--tile-lit); color: var(--cell-glyph); }
+.cells .lit { animation: cell-on .3s calc(.15s + var(--i) * 25ms) backwards; }
+.cells.shown:not(.busy) .lit { animation: none; }
+@keyframes cell-on { from { border-color: var(--tile); background: none; color: var(--tile); } }
+/* a cell can hold a number instead of the keyhole */
+.cells b { font: 600 calc(var(--cell, 36px) * .36)/1 Figtree, system-ui, sans-serif; }
+/* outline only: the shape is there but not lit yet */
+.cells.ghost .lit { background: none; border-color: var(--tile-lit); color: var(--tile-lit); }
+/* like the site: a cell lights white under the pointer */
+.cells.touchable > *:hover { border-color: #fff; background: #fff; color: #000; transition: none; }
+.cells.touchable > * { transition: background-color .4s, border-color .4s, color .4s; }
+@media (prefers-reduced-motion: reduce) { .cells .lit { animation: none; } }

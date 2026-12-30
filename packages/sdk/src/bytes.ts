@@ -1,3 +1,5 @@
+import { hexToBytes } from "@noble/hashes/utils.js";
+
 export const utf8 = (s: string) => new TextEncoder().encode(s);
 
 export const fromBase64Url = (s: string): Uint8Array =>
@@ -20,3 +22,7 @@ export const toBase64Url = (bytes: Uint8Array): string =>
     .replaceAll("+", "-")
     .replaceAll("/", "_")
     .replace(/=+$/, "");
+
+/** The 16 bytes of a UUID string, as used in associated data. */
+export const uuidToBytes = (id: string): Uint8Array =>
+  hexToBytes(id.replaceAll("-", ""));

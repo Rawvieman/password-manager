@@ -1,0 +1,64 @@
+/* Full-tab pages: the site's floating black bar, a teal hero, then content. */
+.top { position: sticky; top: 18px; z-index: 10; height: 0; }
+.top .wrap { position: relative; display: inline-flex; gap: 14px; margin-left: clamp(20px, 4vw, 48px); padding: 0 4px 0 14px; border: 1px solid #333; border-bottom-color: #333; }
+.top .mark { width: 22px; height: 22px; }
+.top .step { padding: 0 14px 0 14px; color: var(--accent); font-size: 14px; }
+
+/* Each step fills one screen: the teal panel with the message and grid on the left, the form or words on the right. */
+.step-view:not([hidden]) { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); min-height: 100vh; }
+.hero { display: flex; flex-direction: column; justify-content: space-between; gap: 32px; padding: 104px clamp(24px, 4vw, 56px) clamp(24px, 5vh, 56px); background: var(--panel); color: var(--on-panel); --error: var(--error-on-panel); }
+.hero .art { --cell: clamp(18px, min(2.4vw, 3.4vh), 38px); align-self: flex-start; }
+.hero .words-art { --cell: clamp(26px, min(3.4vw, 5vh), 54px); }
+/* checking the paper: the asked words are lit, and turn white once they're right */
+.words-art .ok { border-color: #fff; background: #fff; color: #000; }
+.dark .hero { border-right: 1px solid var(--rule); }
+.hero h1 { max-width: 12ch; font-size: clamp(40px, min(5.2vw, 8vh), 84px); line-height: .93; letter-spacing: -.05em; color: var(--panel-heading); }
+.hero .lead { max-width: 44ch; margin-top: 20px; font-size: clamp(16px, 1.4vw, 19px); line-height: 1.5; }
+
+.content { display: grid; align-content: center; gap: 24px; padding: 104px clamp(24px, 4vw, 56px) 48px; }
+.form { gap: 18px; }
+.form > * { max-width: 520px; }
+.form input { font-size: 17px; min-height: 50px; }
+.with-toggle .btn { min-height: 50px; }
+
+/* the last step: one full-width panel */
+.step-view#s-done:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+.hero.done { flex-direction: row; align-items: center; }
+.hero.done .actions { margin-top: 36px; }
+
+@media (max-width: 860px) {
+  .step-view:not([hidden]) { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .hero { padding-top: 96px; }
+  .hero .art { display: none; }
+  .content { padding-top: 40px; }
+}
+
+.check { display: flex; gap: 12px; align-items: flex-start; font-weight: 400; font-size: 15px; cursor: pointer; }
+.check input { margin-top: 3px; flex: none; }
+
+.words { display: grid; grid-template-columns: repeat(4, 1fr); counter-reset: w; border-top: 1px solid var(--fg); border-left: 1px solid var(--fg); }
+.words li { counter-increment: w; display: flex; align-items: baseline; gap: 12px; padding: clamp(8px, 1.4vh, 14px) 14px; border-right: 1px solid var(--fg); border-bottom: 1px solid var(--fg); font-size: clamp(16px, 1.3vw, 19px); font-weight: 500; letter-spacing: -.01em; }
+.words li::before { content: counter(w); width: 2ch; color: var(--muted); font-size: 14px; font-weight: 400; text-align: right; }
+@media (max-width: 1100px) { .words { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 560px) { .words { grid-template-columns: repeat(2, 1fr); } }
+
+.confirm-grid { display: grid; gap: 20px; }
+.warn { display: flex; gap: 16px; align-items: flex-start; max-width: 640px; }
+.warn p { font-size: 15px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; }
+.actions .btn { min-height: 52px; padding: 0 26px; font-size: 17px; }
+.actions .link { font-size: 17px; }
+
+/* motion: steps crossfade (View Transitions), the 24 words appear one by one, a wrong word shakes */
+::view-transition-old(root) { animation: .12s ease-in both st-out; }
+::view-transition-new(root) { animation: .28s cubic-bezier(.2, 0, 0, 1) both st-in; }
+@keyframes st-out { to { opacity: 0; } }
+@keyframes st-in { from { opacity: 0; transform: translateY(12px); } }
+.words li { animation: word-in .3s calc(.2s + var(--n, 0) * 35ms) cubic-bezier(.2, 0, 0, 1) backwards; }
+@keyframes word-in { from { opacity: 0; transform: translateY(6px); } }
+input[aria-invalid="true"] { animation: shake .32s ease-in-out; }
+@keyframes shake { 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+@media (prefers-reduced-motion: reduce) {
+  .words li, input[aria-invalid="true"] { animation: none; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+}
