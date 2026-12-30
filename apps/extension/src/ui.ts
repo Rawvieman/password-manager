@@ -54,3 +54,21 @@ export function clearError(input: HTMLElement) {
   $(`#${input.id}-error`).hidden = true;
   input.removeAttribute("aria-invalid");
 }
+
+/** A password "decrypts" into place: random characters settle left to right. Math.random is only visual noise. */
+const NOISE = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%&*?";
+const runs = new WeakMap<HTMLElement, number>();
+export function scramble(el: HTMLElement, text: string, render: (s: string) => string) {
+  const run = (runs.get(el) ?? 0) + 1;
+  runs.set(el, run);
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return void (el.innerHTML = render(text));
+  const start = performance.now();
+  const step = (now: number) => {
+    if (runs.get(el) !== run) return; // a newer one started
+    const done = Math.min(1, (now - start) / 420);
+    const fixed = Math.floor(done * text.length);
+    el.innerHTML = render(text.slice(0, fixed) + Array.from(text.slice(fixed), () => NOISE[(Math.random() * NOISE.length) | 0]).join(""));
+    if (done < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}

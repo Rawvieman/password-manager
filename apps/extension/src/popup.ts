@@ -1,9 +1,10 @@
 // The two-column popup: unlock, the vault list, an item, add and edit.
+import { generatePassword } from "@password-manager/sdk/generate";
 import type { Item } from "@password-manager/sdk/item";
 import { ApiError } from "./api";
 import { NeedsSetup, WrongPassword, getUnlocked, lock, touch, unlock, type Unlocked } from "./session";
 import { getSetupKey, type SetupKey } from "./storage";
-import { $, PADLOCK, clearError, drawCells, esc, fieldError, transition } from "./ui";
+import { $, PADLOCK, clearError, drawCells, esc, fieldError, scramble, transition } from "./ui";
 import { pull, save, type Entry } from "./vault";
 
 const $$ = <T extends HTMLElement = HTMLElement>(selector: string) => [...document.querySelectorAll<T>(selector)];
@@ -63,6 +64,7 @@ let entries: Entry[] = [];
 let current: Entry | null = null; // open in the right-hand pane
 let editing: Entry | null = null; // being edited; null for a new one
 let site = ""; // the active tab's host, for "logins for this site"
+let genReturn = "v-vault"; // the generator's Back: the vault tab, or the edit form it's picking for
 
 const byId = (id: string) => entries.find((e) => e.id === id)!;
 
@@ -98,10 +100,16 @@ function show(id: string, focus?: HTMLElement) {
     $("#v-none").hidden = id !== "v-vault";
   }
   $("#tabs").hidden = id === "v-locked";
-  const tab = $('[data-tab="v-vault"]');
-  tab.setAttribute("aria-current", "page");
-  $("#rail-marker").style.transform = `translateY(${tab.offsetTop}px)`;
-  $("#rail-marker").style.height = `${tab.offsetHeight}px`;
+  const tabId = id === "v-gen" && genReturn !== "v-edit" ? "v-gen" : "v-vault";
+  for (const tab of $$("[data-tab]")) {
+    if (tab.dataset.tab !== tabId) {
+      tab.removeAttribute("aria-current");
+      continue;
+    }
+    tab.setAttribute("aria-current", "page");
+    $("#rail-marker").style.transform = `translateY(${tab.offsetTop}px)`;
+    $("#rail-marker").style.height = `${tab.offsetHeight}px`;
+  }
   markSelected();
   (focus ?? $(`#${id} h1`))?.focus();
 }
@@ -450,8 +458,42 @@ $("#edit-form").addEventListener("submit", async (event) => {
 });
 
 function back() {
+  if (!$("#v-gen").hidden && genReturn === "v-edit") return show("v-edit", f("password"));
   if (!$("#v-edit").hidden) return editing ? (renderItem(), show("v-item")) : show("v-vault", $("#q"));
 }
+
+// ---- generator -------------------------------------------------------------
+
+let generated = "";
+function generate() {
+  const length = Number($<HTMLInputElement>("#g-len").value);
+  const checked = (id: string) => $<HTMLInputElement>(`#g-${id}`).checked;
+  const { password, bits } = generatePassword({ length, upper: checked("upper"), digits: checked("digits"), symbols: checked("symbols"), avoidSimilar: checked("similar") });
+  generated = password;
+  $("#g-len-value").textContent = String(length);
+  scramble($("#g-out"), generated, charsHtml);
+  const label = bits < 50 ? "Weak" : bits < 80 ? "Fair" : bits < 110 ? "Strong" : "Very strong";
+  const lit = Math.min(9, Math.max(1, Math.round(bits / 14))); // all 9 tiles at about 120 bits
+  $$("#g-strength i").forEach((tile, i) => tile.classList.toggle("on", i < lit));
+  $("#g-strength-text").textContent = `${label} · about ${bits} bits`;
+}
+
+function openGenerator(from: string) {
+  genReturn = from;
+  const picking = from === "v-edit";
+  $("#gen-back").hidden = !picking;
+  $("#g-use").innerHTML = picking ? "Use this password" : `${icon("copy")}Copy password`;
+  generate();
+  show("v-gen");
+}
+
+for (const id of ["g-len", "g-upper", "g-digits", "g-symbols", "g-similar"]) $(`#${id}`).addEventListener("input", generate);
+$("#g-new").addEventListener("click", generate);
+$("#g-use").addEventListener("click", () => {
+  if (genReturn !== "v-edit") return void copy("Password", generated, $("#g-use"));
+  f("password").value = generated;
+  show("v-edit", f("password"));
+});
 
 // ---- clicks and keys -------------------------------------------------------
 
@@ -460,6 +502,7 @@ async function go(where: string) {
   if (where === "new") return openEdit(null);
   if (where === "new-named") return openEdit(null, $<HTMLInputElement>("#q").value.trim());
   if (where === "edit") return openEdit(current);
+  if (where === "pick") return openGenerator("v-edit");
   if (where === "trash") return trash();
   if (where === "setup") return void chrome.tabs.create({ url: chrome.runtime.getURL("setup.html") });
   if (where === "lock") {
@@ -476,6 +519,7 @@ document.addEventListener("click", (event) => {
   const d = el.dataset;
   if (d.go) transition(() => void go(d.go!));
   else if (d.open) transition(() => openItem(d.open!));
+  else if (d.tab === "v-gen") transition(() => openGenerator("v-vault"));
   else if (d.tab) transition(() => show("v-vault", $("#q")));
   else if (d.copyRow) copy("Password", byId(d.copyRow).item.password, el);
   else if (d.copy === "username") copy("Username", current!.item.username, el);
@@ -501,7 +545,7 @@ document.addEventListener("keydown", (event) => {
     event.preventDefault();
     return openEdit(current);
   }
-  if (event.key === "Escape" && !$("#v-edit").hidden) {
+  if (event.key === "Escape" && (!$("#v-edit").hidden || (!$("#v-gen").hidden && genReturn === "v-edit"))) {
     event.preventDefault();
     return transition(back);
   }

@@ -74,6 +74,7 @@
     <svg class="mark" aria-hidden="true"><use href="#i-mark"/></svg>
     <i class="rail-marker" id="rail-marker" aria-hidden="true"></i>
     <button type="button" data-tab="v-vault"><svg aria-hidden="true"><use href="#i-vault"/></svg>Vault</button>
+    <button type="button" data-tab="v-gen"><svg aria-hidden="true"><use href="#i-dice"/></svg>Generator</button>
     <button type="button" class="rail-lock" data-go="lock"><svg aria-hidden="true"><use href="#i-lock"/></svg>Lock</button>
   </nav>
 
@@ -137,6 +138,7 @@
         <div class="with-toggle">
           <input id="f-password" type="password" autocomplete="new-password" class="secret">
           <button class="icon-field" type="button" data-reveal="f-password" aria-label="Show password" aria-pressed="false"><svg aria-hidden="true"><use href="#i-eye"/></svg></button>
+          <button class="icon-field" type="button" data-go="pick" aria-label="Generate a password" title="Generate a password"><svg aria-hidden="true"><use href="#i-dice"/></svg></button>
         </div>
       </div>
       <div class="field-group">
@@ -151,6 +153,37 @@
     <div class="foot">
       <button class="btn" type="submit" form="edit-form">Save</button>
       <button class="btn ghost" type="button" data-go="back">Cancel</button>
+    </div>
+  </section>
+
+  <!-- generator -->
+  <section class="view" id="v-gen" hidden>
+    <header class="bar">
+      <button class="icon-btn back" type="button" data-go="back" aria-label="Back to the form" id="gen-back"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+      <h1 class="title" tabindex="-1">Generator</h1>
+    </header>
+    <div class="body gen">
+      <div class="pw-box">
+        <p class="pw" id="g-out" aria-label="Generated password"></p>
+        <button class="icon-btn on-accent" type="button" id="g-new" aria-label="Generate another" title="Generate another"><svg aria-hidden="true"><use href="#i-refresh"/></svg></button>
+      </div>
+      <div class="strength-row">
+        <div class="strength" id="g-strength" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <span id="g-strength-text"></span>
+      </div>
+      <div class="range">
+        <label class="top-line" for="g-len"><span>Length</span><span id="g-len-value"></span></label>
+        <input id="g-len" type="range" min="8" max="64" value="20">
+      </div>
+      <div class="opts">
+        <label><input type="checkbox" id="g-upper" checked> Uppercase</label>
+        <label><input type="checkbox" id="g-digits" checked> Numbers</label>
+        <label><input type="checkbox" id="g-symbols" checked> Symbols</label>
+        <label><input type="checkbox" id="g-similar"> Avoid look-alikes (l, 1, I, O, 0)</label>
+      </div>
+    </div>
+    <div class="foot">
+      <button class="btn" type="button" id="g-use"><svg aria-hidden="true"><use href="#i-copy"/></svg>Copy password</button>
     </div>
   </section>
 
