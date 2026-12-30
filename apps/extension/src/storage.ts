@@ -7,9 +7,13 @@ export interface SetupKey {
   vkEpoch: number;
 }
 
+/** This browser's setup key; if it has none, the one Chrome sync brought from another browser (Section 4.3 step 1). */
 export async function getSetupKey(): Promise<SetupKey | undefined> {
   const { setupKey } = await chrome.storage.local.get("setupKey");
-  return setupKey as SetupKey | undefined;
+  if (setupKey) return setupKey as SetupKey;
+  const synced = (await chrome.storage.sync.get("setupKey")).setupKey as SetupKey | undefined;
+  if (synced) await chrome.storage.local.set({ setupKey: synced });
+  return synced;
 }
 
 /** Saves locally, and in Chrome sync too unless the user turned that off. */

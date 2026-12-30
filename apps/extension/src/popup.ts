@@ -156,6 +156,7 @@ function showLocked(notice = "") {
   for (const el of $$("#unlock-form .bottom > .field-group:not(#email-group), #unlock-btn")) el.hidden = !hasAccount;
   $("#setup-link").textContent = hasAccount ? "New here? Create an account" : "Create an account";
   $("#setup-link").className = hasAccount ? "link" : "btn block";
+  $("#device-link").hidden = hasAccount;
   show("v-locked", hasAccount ? $("#master") : $("#setup-link"));
 }
 
@@ -513,6 +514,7 @@ async function go(where: string) {
   if (where === "pick") return openGenerator("v-edit");
   if (where === "trash") return trash();
   if (where === "setup") return void chrome.tabs.create({ url: chrome.runtime.getURL("setup.html") });
+  if (where === "device") return void chrome.tabs.create({ url: chrome.runtime.getURL("device.html") });
   if (where === "lock") {
     const u = session;
     session = undefined;

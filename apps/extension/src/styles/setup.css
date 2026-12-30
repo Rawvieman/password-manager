@@ -62,3 +62,6 @@ input[aria-invalid="true"] { animation: shake .32s ease-in-out; }
   .words li, input[aria-invalid="true"] { animation: none; }
   ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
 }
+
+.methods { display: grid; gap: 10px; margin: 0; padding: 0; border: 0; }
+.methods legend { margin-bottom: 8px; padding: 0; font-weight: 500; }
