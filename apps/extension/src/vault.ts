@@ -19,22 +19,23 @@ interface Pulled {
 }
 
 // ponytail: pulls everything each time the popup opens; a local cache and ?since= come with offline support
-export async function pull(u: Unlocked): Promise<{ entries: Entry[]; unreadable: number }> {
+/** Live items, and the trash: deleted items stay readable until the server purges them after 90 days. */
+export async function pull(u: Unlocked): Promise<{ entries: Entry[]; trashed: Entry[]; unreadable: number }> {
   const rows = await call<Pulled[]>("GET", "/items?since=0", undefined, u.token);
   const vk = fromBase64Url(u.vk);
   const userId = uuidToBytes(u.userId);
   const entries: Entry[] = [];
+  const trashed: Entry[] = [];
   let unreadable = 0;
   for (const r of rows) {
-    if (r.deleted) continue;
     try {
-      entries.push({ id: r.item_id, version: r.version, item: decryptItem(vk, { userId, itemId: uuidToBytes(r.item_id), version: r.version }, fromBase64Url(r.blob)) });
+      (r.deleted ? trashed : entries).push({ id: r.item_id, version: r.version, item: decryptItem(vk, { userId, itemId: uuidToBytes(r.item_id), version: r.version }, fromBase64Url(r.blob)) });
     } catch {
       unreadable += 1; // tampered with, or not ours: never shown
     }
   }
   vk.fill(0);
-  return { entries, unreadable };
+  return { entries, trashed, unreadable };
 }
 
 /** Saves a new or changed item. If another device changed it meanwhile, the newer edit wins and the other comes back as `lost`. */

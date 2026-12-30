@@ -69,6 +69,7 @@ document.addEventListener(
 let key: SetupKey | undefined;
 let session: Unlocked | undefined;
 let entries: Entry[] = [];
+let trashed: Entry[] = [];
 let current: Entry | null = null; // open in the right-hand pane
 let editing: Entry | null = null; // being edited; null for a new one
 let site = ""; // the active tab's host, for "logins for this site"
@@ -83,15 +84,23 @@ function announce(text: string) {
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
-function toast(text: string) {
+function toast(text: string, action?: { label: string; run: () => void }) {
   clearTimeout(toastTimer);
   $("#toast-text").textContent = text;
   $("#toast-extra").textContent = "";
-  $("#toast-action").hidden = true;
+  const button = $("#toast-action");
+  button.hidden = !action;
+  if (action) {
+    button.textContent = action.label;
+    button.onclick = () => {
+      $("#toast").hidden = true;
+      action.run();
+    };
+  }
   $("#toast-drain").hidden = true;
   $("#toast").hidden = false;
   announce(text);
-  toastTimer = setTimeout(() => ($("#toast").hidden = true), 4000);
+  toastTimer = setTimeout(() => ($("#toast").hidden = true), action ? 6000 : 4000);
 }
 
 function nudge(el: HTMLElement, name: string) {
@@ -218,6 +227,7 @@ async function openVault(animate: boolean): Promise<boolean> {
     await sleep(380);
   }
   entries = got.entries;
+  trashed = got.trashed;
   if (got.unreadable) console.warn(`${got.unreadable} items couldn't be decrypted and are hidden`);
   $<HTMLInputElement>("#q").value = "";
   renderList();
@@ -249,7 +259,8 @@ async function openVault(animate: boolean): Promise<boolean> {
 }
 
 function renderSync() {
-  $("#sync").innerHTML = `<span class="state"><i class="dot synced"></i>Synced just now</span>`;
+  const trash = trashed.length ? `<button class="link" type="button" data-go="trash-view">${icon("trash")}Trash · ${trashed.length}</button>` : "";
+  $("#sync").innerHTML = `<span class="state"><i class="dot synced"></i>Synced just now</span>${trash}`;
 }
 
 // ---- vault list ------------------------------------------------------------
@@ -433,10 +444,43 @@ async function trash() {
   const done = await guard(() => save(session!, entry, { ...entry.item, updated_at: Date.now() }, true));
   if (!done) return;
   entries = entries.filter((e) => e.id !== entry.id);
+  trashed = [done.entry, ...trashed];
   current = null;
   renderList();
+  renderSync();
   show("v-vault", $("#q"));
-  toast(`Moved ${entry.item.name} to trash`);
+  toast(`Moved ${entry.item.name} to trash`, { label: "Undo", run: () => void restore(done.entry) });
+}
+
+/** A normal push with deleted: false (spec Section 4.5). */
+async function restore(entry: Entry) {
+  const done = await guard(() => save(session!, entry, { ...entry.item, updated_at: Date.now() }));
+  if (!done) return;
+  trashed = trashed.filter((e) => e.id !== entry.id);
+  entries = [...entries.filter((e) => e.id !== entry.id), done.entry];
+  renderList();
+  renderSync();
+  if (!$("#v-trash").hidden) renderTrash();
+  toast(`Restored ${entry.item.name}`);
+}
+
+// the server purges trash 90 days after deletion; the item's updated_at is when it was moved there
+function renderTrash() {
+  const left = (e: Entry) => Math.max(1, 90 - Math.floor((Date.now() - e.item.updated_at) / DAY));
+  $("#trash-body").innerHTML = trashed.length
+    ? `<p class="section-label">Deleted for good after 90 days</p><ul class="rows">${[...trashed]
+        .sort((a, b) => b.item.updated_at - a.item.updated_at)
+        .map(
+          (e) => `<li>
+            <span class="row static">
+              ${avatar(e.item)}
+              <span class="text"><span class="name">${esc(e.item.name)}</span><span class="user">${left(e)} ${left(e) === 1 ? "day" : "days"} left</span></span>
+            </span>
+            <button class="btn ghost small" type="button" data-restore="${e.id}">Restore</button>
+          </li>`,
+        )
+        .join("")}</ul>`
+    : `<div class="none"><p>Trash is empty.</p></div>`;
 }
 
 // ---- add / edit ------------------------------------------------------------
@@ -491,6 +535,7 @@ $("#edit-form").addEventListener("submit", async (event) => {
 });
 
 function back() {
+  if (!$("#v-trash").hidden) return show("v-vault", $("#q"));
   if (!$("#v-gen").hidden && genReturn === "v-edit") return show("v-edit", f("password"));
   if (!$("#v-edit").hidden) return editing ? (renderItem(), show("v-item")) : show("v-vault", $("#q"));
 }
@@ -537,6 +582,7 @@ async function go(where: string) {
   if (where === "edit") return openEdit(current);
   if (where === "pick") return openGenerator("v-edit");
   if (where === "trash") return trash();
+  if (where === "trash-view") return renderTrash(), show("v-trash", $("#v-trash h1"));
   if (where === "setup") return void chrome.tabs.create({ url: chrome.runtime.getURL("setup.html") });
   if (where === "settings") return void chrome.runtime.openOptionsPage();
   if (where === "device") return void chrome.tabs.create({ url: chrome.runtime.getURL("device.html") });
@@ -558,6 +604,7 @@ document.addEventListener("click", (event) => {
   else if (d.tab) transition(() => show("v-vault", $("#q")));
   else if (d.copyRow) copy("Password", byId(d.copyRow).item.password, el);
   else if (d.fill) fill(byId(d.fill));
+  else if (d.restore) restore(trashed.find((e) => e.id === d.restore)!);
   else if (d.copy === "username") copy("Username", current!.item.username, el);
   else if (d.copy === "password") copy("Password", current!.item.password, el);
   else if (d.showPassword !== undefined) {
@@ -581,7 +628,7 @@ document.addEventListener("keydown", (event) => {
     event.preventDefault();
     return openEdit(current);
   }
-  if (event.key === "Escape" && (!$("#v-edit").hidden || (!$("#v-gen").hidden && genReturn === "v-edit"))) {
+  if (event.key === "Escape" && (!$("#v-edit").hidden || !$("#v-trash").hidden || (!$("#v-gen").hidden && genReturn === "v-edit"))) {
     event.preventDefault();
     return transition(back);
   }
