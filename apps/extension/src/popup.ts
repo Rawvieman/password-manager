@@ -1,5 +1,6 @@
 // The two-column popup: unlock, the vault list, an item, add and edit.
 import { generatePassword } from "@password-manager/sdk/generate";
+import { bestMatch } from "@password-manager/sdk/match";
 import type { Item } from "@password-manager/sdk/item";
 import { ApiError } from "./api";
 import { NeedsSetup, WrongPassword, getUnlocked, lock, touch, unlock, type Unlocked } from "./session";
@@ -22,14 +23,6 @@ const host = (url: string) => {
   }
 };
 const urlOf = (item: Item) => item.urls[0] ?? "";
-/** scheme://host:port, the only thing autofill matches on (spec Section 4.6). A bare "github.com" means https. */
-const originOf = (url: string) => {
-  try {
-    return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? url : `https://${url}`).origin;
-  } catch {
-    return "";
-  }
-};
 // A password with digits and symbols coloured, so it's easy to read back or type.
 const charsHtml = (password: string) =>
   `<span class="chars">${[...password]
@@ -234,7 +227,7 @@ async function openVault(animate: boolean): Promise<boolean> {
   $<HTMLInputElement>("#q").value = "";
   renderList();
   if (animate) nudge($("#list"), "entering");
-  current = entries.find((e) => canFill(e.item)) ?? null;
+  current = [...entries].sort((a, b) => fitness(b.item) - fitness(a.item)).find((e) => canFill(e.item)) ?? null;
   if (current) {
     renderItem();
     show("v-item", $("#q"));
@@ -284,7 +277,9 @@ async function resync() {
 
 // ---- vault list ------------------------------------------------------------
 
-const canFill = (item: Item) => Boolean(siteOrigin) && item.urls.some((u) => originOf(u) === siteOrigin);
+// the same site as the page, like Proton Pass (spec Section 4.6); exact-origin logins sort first
+const fitness = (item: Item) => (siteOrigin ? bestMatch(item.urls, siteOrigin) : 0);
+const canFill = (item: Item) => fitness(item) > 0;
 
 function rows(list: Entry[]) {
   return `<ul class="rows">${list
@@ -349,7 +344,7 @@ function renderList() {
     return;
   }
 
-  const here = query ? [] : found.filter((e) => canFill(e.item));
+  const here = query ? [] : found.filter((e) => canFill(e.item)).sort((a, b) => fitness(b.item) - fitness(a.item));
   results = [...here, ...found.filter((e) => !here.includes(e))];
   list.innerHTML =
     (here.length ? siteHero(here) : "") +

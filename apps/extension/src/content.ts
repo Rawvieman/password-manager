@@ -28,11 +28,7 @@ function badge() {
     button { all: initial; display: grid; place-items: center; width: ${SIZE}px; height: ${SIZE}px; background: #76e1d6; color: #000; cursor: pointer; }
     button:hover, button:focus-visible { background: #000; color: #76e1d6; outline: none; }
   </style><button type="button" title="Fill with Password Manager" aria-label="Fill with Password Manager">${ICON}</button>`;
-  root.querySelector("button")!.addEventListener("click", (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    chrome.runtime.sendMessage({ type: "open-popup" });
-  });
+  // its clicks are handled with the list's, below, before the page can see them
   document.documentElement.append(host);
   return host;
 }
@@ -55,9 +51,15 @@ function scan() {
   for (const pw of passwordFields()) {
     // ponytail: sign-up and change-password forms get no icon until the save prompt and generator come here
     if (pw.autocomplete === "new-password") continue;
-    for (const field of [usernameFor(pw), pw]) if (field && !badges.has(field)) badges.set(field, badge());
+    for (const field of [usernameFor(pw), pw]) {
+      if (!field || badges.has(field)) continue;
+      badges.set(field, badge());
+      // already focused before it had an icon: an autofocused field, or a login popup that just opened
+      if (field === document.activeElement && !menu) void openMenu(field);
+    }
   }
   place();
+  placeMenu();
 }
 
 let queued = false;
@@ -69,10 +71,13 @@ const later = () => {
     scan();
   });
 };
-new MutationObserver(later).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["type", "style", "class", "hidden"] });
-addEventListener("resize", later);
-addEventListener("scroll", later, { capture: true, passive: true });
-scan();
+// runs at document_start so its listeners come before the page's; the fields come later
+function start() {
+  new MutationObserver(later).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["type", "style", "class", "hidden"] });
+  addEventListener("resize", later);
+  addEventListener("scroll", later, { capture: true, passive: true });
+  scan();
+}
 
 /** Sets a value the way typing would, so pages built with React and similar frameworks notice it. */
 function type(input: HTMLInputElement, value: string) {
@@ -87,11 +92,15 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg?.type !== "fill") return;
   // the popup checked the origin when it opened; the tab may have moved on since
   if (location.origin !== msg.origin) return reply({ filled: false });
-  const pw = passwordFields().find((f) => f === document.activeElement) ?? passwordFields()[0];
+  const forField = (f?: HTMLInputElement) => f && (f.type === "password" ? f : passwordFields().find((p) => usernameFor(p) === f));
+  const pw = forField(target) ?? forField(document.activeElement as HTMLInputElement) ?? passwordFields()[0];
+  target = undefined;
   if (!pw) return reply({ filled: false });
   const user = usernameFor(pw);
   if (user && msg.username) type(user, msg.username);
   type(pw, msg.password);
+  closeMenu();
+  filledAt = Date.now(); // the focus below mustn't reopen the list
   pw.focus();
   reply({ filled: true });
 });
@@ -162,3 +171,147 @@ function showOffer(o: { username: string; update: boolean }) {
   document.documentElement.append(host);
   offer = host;
 }
+
+// ---- the in-page list of logins for this site, like Proton Pass -----------------
+// Pages often close a login popup on any click outside it, and our list sits outside it. So the list's
+// clicks and the field's arrow keys are handled in window capture listeners added at document_start,
+// before the page's own, and stopped there: the page never sees them. Focus stays in the field.
+
+interface Match {
+  id: string;
+  name: string;
+  username: string;
+}
+interface Menu {
+  field: HTMLInputElement;
+  host: HTMLElement;
+  root: ShadowRoot;
+  picks: Map<Element, () => void>;
+  at: number; // the row the arrow keys are on, -1 for none
+}
+let menu: Menu | undefined;
+let filledAt = 0;
+let target: HTMLInputElement | undefined; // the field a pick from the list was for
+
+function closeMenu() {
+  menu?.host.remove();
+  menu = undefined;
+}
+
+function placeMenu() {
+  if (!menu) return;
+  const r = menu.field.getBoundingClientRect();
+  menu.host.style.top = `${r.bottom + 4}px`;
+  menu.host.style.left = `${r.left}px`;
+}
+
+async function openMenu(field: HTMLInputElement) {
+  const before = field.value;
+  const r = (await chrome.runtime.sendMessage({ type: "matches" }).catch(() => undefined)) as { locked: boolean; logins: Match[] } | undefined;
+  // moved on, or typed while the list was loading
+  if (!r || document.activeElement !== field || field.value !== before) return;
+  closeMenu();
+  const host = document.createElement("div");
+  host.style.cssText = "all: initial; position: fixed; z-index: 2147483647;";
+  const root = host.attachShadow({ mode: "closed" });
+  const width = Math.max(field.getBoundingClientRect().width, 280);
+  root.innerHTML = `<style>
+    .menu { box-sizing: border-box; width: ${width}px; max-height: 280px; overflow: auto; background: #0a0a0a; color: #fff; border: 1px solid #333; font: 400 14px/1.35 system-ui, sans-serif; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+    .head { padding: 8px 12px; color: #a3a3a3; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; border-bottom: 1px solid #262626; }
+    .row { box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; cursor: pointer; }
+    .row + .row { border-top: 1px solid #1f1f1f; }
+    .row:hover, .row.on { background: #76e1d6; color: #000; }
+    .tile { flex: none; display: grid; place-items: center; width: 28px; height: 28px; background: #76e1d6; color: #000; font-weight: 600; }
+    .row:hover .tile, .row.on .tile { background: #000; color: #76e1d6; }
+    .text { display: grid; min-width: 0; }
+    .text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .user { color: #a3a3a3; font-size: 13px; }
+    .row:hover .user, .row.on .user { color: #000; }
+    .empty { margin: 0; padding: 10px 12px; color: #a3a3a3; }
+  </style><div class="menu" role="listbox" aria-label="Password manager"><div class="head">Password manager</div></div>`;
+  const list = root.querySelector(".menu")!;
+  const picks = new Map<Element, () => void>();
+  const row = (name: string, user: string, onPick: () => void) => {
+    const el = document.createElement("div");
+    el.className = "row";
+    el.setAttribute("role", "option");
+    el.innerHTML = `<span class="tile"></span><span class="text"><span class="name"></span><span class="user"></span></span>`;
+    // page and item data go in as text, never HTML
+    el.querySelector(".tile")!.textContent = (name.trim()[0] ?? "?").toUpperCase();
+    el.querySelector(".name")!.textContent = name;
+    el.querySelector(".user")!.textContent = user;
+    picks.set(el, onPick);
+    list.append(el);
+  };
+  const openPopup = () => (closeMenu(), chrome.runtime.sendMessage({ type: "open-popup" }).catch(() => {}));
+  if (r.locked) row("Unlock to fill", "Opens Password manager", openPopup);
+  else if (!r.logins.length) {
+    const p = document.createElement("p");
+    p.className = "empty";
+    p.textContent = `No saved logins for ${location.hostname}.`;
+    list.append(p);
+    row("Open Password manager", "Add one from there", openPopup);
+  } else
+    for (const l of r.logins)
+      row(l.name, l.username || "No username", () => {
+        target = field;
+        chrome.runtime.sendMessage({ type: "fill-pick", id: l.id }).catch(() => {});
+      });
+  // inside a native modal dialog, the dialog's top layer would cover anything outside it
+  (field.closest("dialog") ?? document.documentElement).append(host);
+  menu = { field, host, root, picks, at: -1 };
+  placeMenu();
+}
+
+const rowAt = (m: Menu, x: number, y: number) => [...m.picks.keys()].find((el) => el.contains(m.root.elementFromPoint(x, y)));
+
+for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "dblclick", "touchstart", "touchend", "contextmenu"]) {
+  addEventListener(type, (e) => {
+    const icon = [...badges].find(([, h]) => h === e.target)?.[0];
+    if (icon) {
+      // the key icon: focusing its field opens the list; if it already has focus, open it here
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (type !== "click") return;
+      if (document.activeElement !== icon) icon.focus();
+      else if (!menu) void openMenu(icon);
+      return;
+    }
+    if (!menu || e.target !== menu.host) return;
+    e.preventDefault(); // mousedown: the field keeps focus
+    e.stopImmediatePropagation();
+    if (type === "click") {
+      const el = rowAt(menu, (e as MouseEvent).clientX, (e as MouseEvent).clientY);
+      if (el) menu.picks.get(el)!();
+    }
+  }, true);
+}
+
+addEventListener("keydown", (e) => {
+  if (!menu || e.target !== menu.field || !["ArrowDown", "ArrowUp", "Enter", "Escape"].includes(e.key)) return;
+  const rows = [...menu.picks.keys()];
+  if (e.key === "Enter" && menu.at < 0) return closeMenu(); // not picking: let the form submit
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if (e.key === "Escape") return closeMenu();
+  if (e.key === "Enter") return menu.picks.get(rows[menu.at])!();
+  menu.at = Math.max(-1, Math.min(rows.length - 1, menu.at + (e.key === "ArrowDown" ? 1 : -1)));
+  rows.forEach((el, i) => el.classList.toggle("on", i === menu!.at));
+  rows[menu.at]?.scrollIntoView({ block: "nearest" });
+}, true);
+
+addEventListener("focusin", (e) => {
+  const t = e.target as Element;
+  if (menu && t !== menu.field) closeMenu();
+  if (t instanceof HTMLInputElement && badges.has(t) && !menu && Date.now() - filledAt > 500) void openMenu(t);
+}, true);
+addEventListener("mousedown", (e) => {
+  if (menu && e.target !== menu.field && e.target !== badges.get(menu.field)) closeMenu();
+}, true);
+// typing means you're not picking from the list
+addEventListener("input", (e) => {
+  if (menu && e.target === menu.field) closeMenu();
+}, true);
+
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
+else start();

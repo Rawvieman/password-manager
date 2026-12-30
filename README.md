@@ -14,7 +14,7 @@ Zero-knowledge vault: the server stores only ciphertext and OPAQUE records, the 
 
 1. The server cannot read any vault item, ever. Not with the database, not with the OPAQUE server keys, not with both, not with a quantum computer, and not when the master password is weak.
 2. A stolen database or recorded traffic reveals no passwords, no vault keys, and nothing that permits an offline guess at the master password, even to an attacker with a quantum computer.
-3. Autofill only ever offers credentials for the exact origin the page is on.
+3. Autofill only ever offers credentials for the site the page is on: the same registrable domain (public suffix list) and the same scheme.
 4. Master password can change without re-encrypting the vault.
 5. Vault is recoverable from a 24-word mnemonic alone.
 6. Two devices editing the same vault never silently lose a write.
@@ -198,14 +198,14 @@ Pull before every push. Pull on unlock, on `chrome.alarms` every 5 min while unl
 
 ### 4.6 Autofill
 
-1. Content script on every page detects login forms (`input[type=password]` plus its nearest username field) and draws a small icon in the field. It reads no field values and sends nothing until the user clicks that icon or the toolbar button, except when a login form is submitted (step 5).
-2. Content script asks the service worker for matches. The message carries no origin: the service worker takes it from `sender.origin` (`scheme://host:port`, exact), which a page cannot forge. It answers only for the top-level frame (`sender.frameId === 0`).
-3. Service worker, if unlocked, returns `{ item_id, name, username }` for items whose `urls` contain that exact origin. Never the password.
-4. User picks an entry in the extension UI. Only then does the service worker send the password to the content script in that same tab and frame, which fills the two fields and dispatches `input` events.
+1. Content script on every page detects login forms (`input[type=password]` plus its nearest username field) and draws a small icon in the field. It reads no field values, except when a login form is submitted (step 5).
+2. When a login field gets focus or its icon is clicked, the content script asks the service worker for matches. The message carries no origin: the service worker takes it from `sender.origin` (`scheme://host:port`), which a page cannot forge. It answers only for the top-level frame (`sender.frameId === 0`).
+3. Service worker, if unlocked, returns `{ item_id, name, username }` for items with a URL on the same site: same scheme and same registrable domain (eTLD+1 from the public suffix list, private suffixes included, so `a.github.io` and `b.github.io` are different sites). IP addresses and single-label hosts match only exactly. Exact-origin items are listed first. Never the password. Locked, it says so and the list offers to open the popup.
+4. The list is drawn under the field in a closed shadow root. User picks an entry there, or in the popup. The page names only an `item_id`; the service worker checks again that the item is for `sender.origin`'s site, then sends the password to the content script in that same tab and frame, which fills the two fields and dispatches `input` events.
 
 5. **Save prompt.** When a login form is submitted (a submit event, Enter in the password field, or its sign-in button), the content script sends that form's username and password to the service worker. If the vault is locked it is dropped. Otherwise the service worker compares it with the items for `sender.origin`: unchanged, it is dropped; new or with a changed password, it is kept as an offer in `chrome.storage.session` for 5 minutes, keyed by tab, and the tab is told only that an offer exists and for which username. The page shows "Save this login?" or "Update the saved password?" in a closed shadow root; Save makes the service worker write the item, Not now deletes the offer. The password is never sent back to the page.
 
-Exact-origin matching is the phishing defence. Top-level frames only, because a hostile page can embed the real site in an invisible iframe and trick a click into filling it. Subdomain and eTLD+1 matching and iframe filling are v2.
+Same-site matching on the browser-reported origin is the phishing defence: a look-alike domain is a different registrable domain and gets nothing, and an https page never gets an http login. The cost is that any subdomain of a site can request that site's logins. Top-level frames only, because a hostile page can embed the real site in an invisible iframe and trick a click into filling it. Iframe filling is v2.
 
 ### 4.7 Password generator
 
@@ -305,7 +305,7 @@ Permissions: `storage`, `alarms`; `host_permissions` for the API origin only. On
 - Chunked vault key rotation with per-item key ids, if vaults outgrow single-request rotation.
 - Offline unlock via device-local Argon2id cache (opt-in).
 - Device-local quick-unlock PIN.
-- Subdomain / eTLD+1 URL matching, and autofill inside iframes (needs a check that the frame is visible and same-site with the top page).
+- Autofill inside iframes (needs a check that the frame is visible and same-site with the top page).
 - TOTP, secure notes, cards, attachments.
 - Sharing via per-item keys wrapped to recipients' public keys (needs a post-quantum KEM such as ML-KEM).
 - Firefox (MV3 differences in `storage.session`), mobile.

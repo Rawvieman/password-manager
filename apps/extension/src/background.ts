@@ -1,6 +1,7 @@
 // The service worker: runs when no extension page is open. Pages schedule the alarms; this handles them.
 import type { Item } from "@password-manager/sdk/item";
-import { getUnlocked } from "./lock";
+import { bestMatch } from "@password-manager/sdk/match";
+import { getUnlocked, touch } from "./lock";
 import { pull, save } from "./vault";
 
 chrome.alarms.onAlarm.addListener(async ({ name }) => {
@@ -54,13 +55,36 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     void (async () => {
       const u = await getUnlocked();
       if (!u) return; // locked: nothing is kept
-      const here = (await pull(u)).entries.filter((e) => e.item.urls.includes(origin));
+      const here = (await pull(u)).entries.filter((e) => bestMatch(e.item.urls, origin) > 0);
       const same = here.find((e) => e.item.username === msg.username);
       if (same?.item.password === msg.password || (!msg.username && here.some((e) => e.item.password === msg.password))) return;
       const o: Offer = { origin, username: msg.username, password: msg.password, update: same?.id, at: Date.now() };
       await chrome.storage.session.set({ [keyOf(tabId)]: o });
       await tell(tabId, o);
     })();
+  } else if (msg?.type === "matches") {
+    // the in-page list: names and usernames only, never passwords (spec Section 4.6 step 3)
+    void (async () => {
+      const u = await getUnlocked();
+      if (!u) return reply({ locked: true, logins: [] });
+      const found = (await pull(u)).entries
+        .map((e) => ({ e, level: bestMatch(e.item.urls, origin) }))
+        .filter((x) => x.level > 0)
+        .sort((a, b) => b.level - a.level || a.e.item.name.localeCompare(b.e.item.name));
+      reply({ locked: false, logins: found.map(({ e }) => ({ id: e.id, name: e.item.name, username: e.item.username })) });
+    })();
+    return true;
+  } else if (msg?.type === "fill-pick" && typeof msg.id === "string") {
+    // the page only names an item; it's filled only if it belongs to the page's own site
+    void (async () => {
+      const u = await getUnlocked();
+      const e = u && (await pull(u)).entries.find((x) => x.id === msg.id);
+      if (!u || !e || !bestMatch(e.item.urls, origin)) return reply({ ok: false });
+      await touch(u);
+      await chrome.tabs.sendMessage(tabId, { type: "fill", origin, username: e.item.username, password: e.item.password }, { frameId: 0 });
+      reply({ ok: true });
+    })();
+    return true;
   } else if (msg?.type === "dismiss-offer") {
     void chrome.storage.session.remove(keyOf(tabId));
   } else if (msg?.type === "save-offer") {

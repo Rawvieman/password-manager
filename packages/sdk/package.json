@@ -15,7 +15,8 @@
     "@noble/ciphers": "^2.5.0",
     "@noble/hashes": "^2.5.1",
     "@scure/bip39": "^2.5.0",
-    "@serenity-kit/opaque": "1.1.0"
+    "@serenity-kit/opaque": "1.1.0",
+    "tldts": "7.6.10"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
