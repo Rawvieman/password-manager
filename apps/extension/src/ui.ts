@@ -11,6 +11,7 @@ export function applyTheme() {
   document.documentElement.classList.toggle("dark", choice === "dark" || (choice === "system" && media.matches));
 }
 media.addEventListener("change", applyTheme);
+addEventListener("storage", (e) => e.key === "theme" && applyTheme()); // changed in another tab
 applyTheme();
 
 // The website's grid: "#" lit, "." empty, "o" the padlock shackle's right leg (it goes dark on unlock).

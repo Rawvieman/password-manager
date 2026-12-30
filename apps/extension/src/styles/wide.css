@@ -36,7 +36,8 @@ body.wide { width: 720px; height: 600px; }
 /* one marker that slides to the current tab */
 .rail { position: relative; }
 .rail-marker { position: absolute; top: 0; left: 0; width: 3px; height: 0; background: var(--accent); transition: transform .28s cubic-bezier(.3, 0, 0, 1), height .28s; }
-.rail .rail-lock { margin-top: auto; color: var(--accent); }
+.rail .rail-settings { margin-top: auto; }
+.rail .rail-lock { color: var(--accent); }
 .rail :focus-visible { outline-color: #fff; outline-offset: -3px; }
 .dark .rail { border-right: 1px solid var(--rule); }
 

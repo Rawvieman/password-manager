@@ -514,6 +514,7 @@ async function go(where: string) {
   if (where === "pick") return openGenerator("v-edit");
   if (where === "trash") return trash();
   if (where === "setup") return void chrome.tabs.create({ url: chrome.runtime.getURL("setup.html") });
+  if (where === "settings") return void chrome.runtime.openOptionsPage();
   if (where === "device") return void chrome.tabs.create({ url: chrome.runtime.getURL("device.html") });
   if (where === "lock") {
     const u = session;

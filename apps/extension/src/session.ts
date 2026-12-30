@@ -19,12 +19,15 @@ export class WrongPassword extends Error {}
 export class NeedsSetup extends Error {}
 
 // ponytail: idle lock checked when a page opens; a service-worker alarm can lock exactly on time later
-export const IDLE_LOCK_MS = 15 * 60 * 1000;
+/** Minutes without use before locking, changed in Settings; 0 locks only when Chrome closes. */
+export const LOCK_AFTER_DEFAULT = 15;
 
 export async function getUnlocked(): Promise<Unlocked | undefined> {
   const { unlocked } = await chrome.storage.session.get("unlocked");
   const u = unlocked as Unlocked | undefined;
-  if (u && Date.now() - u.lastUsed > IDLE_LOCK_MS) {
+  const { lockAfter } = await chrome.storage.local.get("lockAfter");
+  const minutes = typeof lockAfter === "number" ? lockAfter : LOCK_AFTER_DEFAULT;
+  if (u && minutes && Date.now() - u.lastUsed > minutes * 60_000) {
     await lock(u);
     return undefined;
   }

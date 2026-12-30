@@ -155,3 +155,12 @@ button.link { padding: 0; border: 0; background: none; text-decoration: underlin
 .cells.touchable > *:hover { border-color: #fff; background: #fff; color: #000; transition: none; }
 .cells.touchable > * { transition: background-color .4s, border-color .4s, color .4s; }
 @media (prefers-reduced-motion: reduce) { .cells .lit { animation: none; } }
+
+/* a choice of a few, like the theme */
+.segmented { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--fg); }
+.segmented label { position: relative; display: block; font-weight: 500; cursor: pointer; }
+.segmented label + label { border-left: 1px solid var(--fg); }
+.segmented input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.segmented span { display: grid; place-items: center; height: 38px; font-size: 14px; }
+.segmented input:checked + span { background: var(--fg); color: var(--bg); }
+.segmented input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -4px; }

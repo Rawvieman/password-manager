@@ -107,13 +107,6 @@ body { width: 380px; height: 580px; overflow: hidden; }
 .setting .check input { margin-top: 3px; flex: none; }
 .setting .check .hint { display: block; }
 .setting.links { justify-items: start; gap: 12px; }
-.segmented { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--fg); }
-.segmented label { position: relative; display: block; font-weight: 500; cursor: pointer; }
-.segmented label + label { border-left: 1px solid var(--fg); }
-.segmented input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
-.segmented span { display: grid; place-items: center; height: 38px; font-size: 14px; }
-.segmented input:checked + span { background: var(--fg); color: var(--bg); }
-.segmented input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -4px; }
 
 /* bottom tabs: Vault, Generator, Settings */
 .tabs { display: grid; grid-template-columns: repeat(3, 1fr); flex: none; border-top: 1px solid var(--rule); background: var(--bg); }

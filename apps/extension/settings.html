@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings · Password manager</title>
+<link rel="stylesheet" href="./src/styles/theme.css">
+<link rel="stylesheet" href="./src/styles/setup.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-mark" viewBox="0 0 24 24"><rect width="24" height="24" fill="#76e1d6"/><circle cx="12" cy="9.5" r="3.4" fill="#000"/><path d="M10.4 11.5h3.2l1 7.5h-5.2z" fill="#000"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="wrap bar">
+    <svg class="mark" aria-hidden="true"><use href="#i-mark"/></svg>
+    <span>Password manager</span>
+    <span class="step">Settings</span>
+  </div>
+</header>
+
+<main>
+  <section class="step-view">
+    <div class="hero">
+      <div class="copy">
+        <h1>Settings.</h1>
+        <p class="lead" id="who"></p>
+      </div>
+      <div class="cells ghost touchable art" id="art" aria-hidden="true"></div>
+    </div>
+    <div class="content">
+      <section class="group" id="account" aria-labelledby="h-key" hidden>
+        <h2 id="h-key">Setup key</h2>
+        <p class="muted">With this and your master password, another browser can open your vault. Paste it into "Set up this browser" there.</p>
+        <p class="hint" id="locked-hint">Unlock the extension to see it.</p>
+        <div class="with-toggle" id="key-group">
+          <input id="setupkey" type="password" readonly aria-labelledby="h-key" spellcheck="false">
+          <button class="btn ghost small" type="button" data-reveal="setupkey" aria-pressed="false">Show</button>
+          <button class="btn ghost small" type="button" id="copy-key">Copy</button>
+        </div>
+        <label class="check">
+          <input type="checkbox" id="sync">
+          <span><b>Sync setup key with Chrome.</b> <span class="muted">Your other Chrome browsers can then unlock with just your password.</span></span>
+        </label>
+      </section>
+
+      <section class="group" aria-labelledby="h-theme">
+        <h2 id="h-theme">Appearance</h2>
+        <div class="segmented" role="radiogroup" aria-labelledby="h-theme">
+          <label><input type="radio" name="theme" value="system"><span>System</span></label>
+          <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+          <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+        </div>
+      </section>
+
+      <section class="group">
+        <h2><label for="lock-after">Lock after</label></h2>
+        <select id="lock-after" aria-describedby="lock-hint">
+          <option value="1">1 minute</option>
+          <option value="5">5 minutes</option>
+          <option value="15">15 minutes</option>
+          <option value="60">1 hour</option>
+          <option value="0">Only when Chrome closes</option>
+        </select>
+        <p class="hint" id="lock-hint">Without use. The vault always locks when Chrome closes.</p>
+      </section>
+
+      <div class="actions"><button class="btn" type="button" id="lock-now" hidden>Lock now</button></div>
+    </div>
+  </section>
+</main>
+
+<script type="module" src="./src/settings.ts"></script>
+</body>
+</html>
