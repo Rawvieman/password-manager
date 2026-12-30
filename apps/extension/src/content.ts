@@ -1,5 +1,6 @@
 // The content script, on every page's top frame (spec Section 4.6). It finds login fields and draws a
-// small icon in them, and fills them when the popup says so. It reads and sends nothing until then.
+// small icon in them, and fills them when the popup says so. The only thing it ever reads is a login
+// form's two fields when that form is submitted, for the "Save this login?" prompt.
 // No imports: content scripts can't be modules.
 
 const ICON = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/></svg>`;
@@ -81,7 +82,9 @@ function type(input: HTMLInputElement, value: string) {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-  if (sender.id !== chrome.runtime.id || msg?.type !== "fill") return;
+  if (sender.id !== chrome.runtime.id) return;
+  if (msg?.type === "offer" && msg.origin === location.origin) return void showOffer(msg);
+  if (msg?.type !== "fill") return;
   // the popup checked the origin when it opened; the tab may have moved on since
   if (location.origin !== msg.origin) return reply({ filled: false });
   const pw = passwordFields().find((f) => f === document.activeElement) ?? passwordFields()[0];
@@ -92,3 +95,70 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   pw.focus();
   reply({ filled: true });
 });
+
+// ---- saving: read the two fields only when a login form is submitted --------
+
+let lastSent = 0;
+function submitted(from: Element) {
+  const scope = from.closest("form") ?? document;
+  const passwords = [...scope.querySelectorAll<HTMLInputElement>('input[type="password"]')].filter((f) => f.value);
+  // ponytail: on a change-password form the last filled field is taken as the new password
+  const pw = passwords.at(-1);
+  if (!pw || Date.now() - lastSent < 1000) return;
+  lastSent = Date.now();
+  // ponytail: sign-ins split over two pages (email first) save with no username
+  const username = usernameFor(passwords[0])?.value.trim() ?? "";
+  chrome.runtime.sendMessage({ type: "submitted", username, password: pw.value }).catch(() => {});
+}
+// many sites sign in with a script instead of submitting the form, so their button counts too
+const SUBMITTY = /log ?in|sign ?in|sign ?up|continue|next|submit|save|create|register/i;
+document.addEventListener("submit", (e) => submitted(e.target as Element), true);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.target as HTMLInputElement).type === "password") submitted(e.target as Element);
+}, true);
+document.addEventListener("click", (e) => {
+  const b = (e.target as Element).closest?.<HTMLElement>('button, input[type="submit"], [role="button"]');
+  if (b && (b.matches('input[type="submit"], button:not([type="button"])') || SUBMITTY.test(b.textContent ?? ""))) submitted(b);
+}, true);
+
+let offer: HTMLElement | undefined;
+function showOffer(o: { username: string; update: boolean }) {
+  offer?.remove();
+  const host = document.createElement("div");
+  host.style.cssText = "all: initial; position: fixed; top: 16px; right: 16px; z-index: 2147483647;";
+  const root = host.attachShadow({ mode: "closed" });
+  root.innerHTML = `<style>
+    .card { box-sizing: border-box; width: 320px; padding: 16px; background: #000; color: #fff; font: 400 14px/1.45 system-ui, sans-serif; border: 1px solid #333; }
+    .t { margin: 0 0 2px; font-weight: 600; font-size: 15px; }
+    .s { margin: 0 0 14px; color: #bbb; overflow-wrap: anywhere; }
+    .b { display: flex; gap: 8px; }
+    button { all: initial; box-sizing: border-box; min-height: 36px; padding: 0 14px; font: 500 14px system-ui, sans-serif; cursor: pointer; border: 1px solid #76e1d6; }
+    .yes { background: #76e1d6; color: #000; }
+    .no { color: #76e1d6; }
+    button:hover { background: #fff; border-color: #fff; color: #000; }
+    button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  </style>
+  <div class="card" role="region" aria-label="Password manager" aria-live="polite">
+    <p class="t">${o.update ? "Update the saved password?" : "Save this login?"}</p>
+    <p class="s"></p>
+    <div class="b"><button class="yes" type="button">${o.update ? "Update" : "Save"}</button><button class="no" type="button">Not now</button></div>
+  </div>`;
+  const $ = (s: string) => root.querySelector<HTMLElement>(s)!;
+  $(".s").textContent = `${o.username || "No username"} · ${location.host}`; // page data: text, never HTML
+  const done = (text: string) => {
+    $(".t").textContent = text;
+    $(".s").remove();
+    $(".b").remove();
+    setTimeout(() => host.remove(), 2500);
+  };
+  $(".yes").addEventListener("click", async () => {
+    const r = await chrome.runtime.sendMessage({ type: "save-offer" }).catch(() => undefined);
+    done(r?.ok ? (o.update ? "Password updated." : "Login saved.") : r?.locked ? "Unlock the extension, then submit again." : "Couldn't save it. Try again from the popup.");
+  });
+  $(".no").addEventListener("click", () => {
+    chrome.runtime.sendMessage({ type: "dismiss-offer" }).catch(() => {});
+    host.remove();
+  });
+  document.documentElement.append(host);
+  offer = host;
+}

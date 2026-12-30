@@ -198,10 +198,12 @@ Pull before every push. Pull on unlock, on `chrome.alarms` every 5 min while unl
 
 ### 4.6 Autofill
 
-1. Content script on every page detects login forms (`input[type=password]` plus its nearest username field) and draws a small icon in the field. It reads nothing and sends nothing until the user clicks that icon or the toolbar button.
+1. Content script on every page detects login forms (`input[type=password]` plus its nearest username field) and draws a small icon in the field. It reads no field values and sends nothing until the user clicks that icon or the toolbar button, except when a login form is submitted (step 5).
 2. Content script asks the service worker for matches. The message carries no origin: the service worker takes it from `sender.origin` (`scheme://host:port`, exact), which a page cannot forge. It answers only for the top-level frame (`sender.frameId === 0`).
 3. Service worker, if unlocked, returns `{ item_id, name, username }` for items whose `urls` contain that exact origin. Never the password.
 4. User picks an entry in the extension UI. Only then does the service worker send the password to the content script in that same tab and frame, which fills the two fields and dispatches `input` events.
+
+5. **Save prompt.** When a login form is submitted (a submit event, Enter in the password field, or its sign-in button), the content script sends that form's username and password to the service worker. If the vault is locked it is dropped. Otherwise the service worker compares it with the items for `sender.origin`: unchanged, it is dropped; new or with a changed password, it is kept as an offer in `chrome.storage.session` for 5 minutes, keyed by tab, and the tab is told only that an offer exists and for which username. The page shows "Save this login?" or "Update the saved password?" in a closed shadow root; Save makes the service worker write the item, Not now deletes the offer. The password is never sent back to the page.
 
 Exact-origin matching is the phishing defence. Top-level frames only, because a hostile page can embed the real site in an invisible iframe and trick a click into filling it. Subdomain and eTLD+1 matching and iframe filling are v2.
 
@@ -258,14 +260,14 @@ For a user who lost the paper or wants to check it. Runs in a full extension tab
 | Popup | `opaque_input`, `ek_pw`, `KEK` transiently | Unlock, vault list, autofill picker, generator, approving a pairing request (Section 4.3.1). Runs the whole unlock, including OPAQUE and Argon2id (WASM), so a service-worker kill mid-Argon2 cannot happen. Hands `vk` to session storage, then zeros everything. |
 | Extension page (full tab) | `vk`, mnemonic words transiently | Every flow where the user reads or types the mnemonic: registration, recovery, new device via mnemonic, vault key rotation, show recovery phrase. Also device pairing on the new device (holds the X-Wing `sk` while waiting), and settings. A tab survives focus loss; a popup does not. |
 | Service worker | nothing in variables | Reads `vk` from `chrome.storage.session` on each request. Sync, item encrypt/decrypt, autofill matching, lock alarm. May be killed and restarted at any time; all state is in storage. |
-| Content script | nothing | Form detection, in-field icon, fill on instruction. Isolated world; no access to `vk` or `account_secret`. |
+| Content script | nothing | Form detection, in-field icon, fill on instruction, a submitted form's two fields for the save prompt. Isolated world; no access to `vk` or `account_secret`. |
 | `chrome.storage.session` | `vk`, session token, cursor | Memory-only. Cleared on lock and on browser exit. |
 | `chrome.storage.local` | item ciphertext cache, highest seen version per item, `account_secret` and its `vk_epoch`, email, settings | Survives restart. Useless without the password (Section 3). |
 | `chrome.storage.sync` | `account_secret`, its `vk_epoch`, and email, if setup-key sync is on | Synced by Chrome to the user's other browsers. Nothing else goes here. |
 
 Message passing between contexts uses `chrome.runtime.sendMessage`. The service worker validates `sender.id` equals the extension's own id on every message. For autofill it uses `sender.origin`, `sender.tab.id`, and `sender.frameId` from Chrome, never values from the message body (Section 4.6).
 
-Permissions: `storage`, `alarms`; `host_permissions` for the API origin only. One content script declared in the manifest for `<all_urls>`, needed for the in-field icon; it reads nothing until clicked.
+Permissions: `storage`, `alarms`; `host_permissions` for the API origin only. One content script declared in the manifest for `<all_urls>`, needed for the in-field icon and the save prompt; it reads field values only when clicked or when a login form is submitted.
 
 ---
 

@@ -1,5 +1,7 @@
 // The service worker: runs when no extension page is open. Pages schedule the alarms; this handles them.
+import type { Item } from "@password-manager/sdk/item";
 import { getUnlocked } from "./lock";
+import { pull, save } from "./vault";
 
 chrome.alarms.onAlarm.addListener(async ({ name }) => {
   if (name === "idle-check" && !(await getUnlocked())) await chrome.alarms.clear("idle-check"); // getUnlocked locks an idle vault
@@ -20,3 +22,74 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
   if (sender.id !== chrome.runtime.id || sender.frameId !== 0 || msg?.type !== "open-popup") return;
   chrome.action.openPopup().catch(() => {}); // another window has focus: nothing to do
 });
+
+// ---- "Save this login?" -------------------------------------------------------
+// The content script sends a submitted form's two fields. If the vault is unlocked and they're new or
+// changed, an offer waits in session storage (memory only) for 5 minutes, keyed by tab. The page is told
+// only that there's an offer and for which username; the password never goes back to it.
+
+interface Offer {
+  origin: string;
+  username: string;
+  password: string;
+  update?: string; // the item id whose password changed
+  at: number;
+  loaded?: boolean; // shown again once after the page that follows the submit has loaded
+}
+const OFFER_MS = 5 * 60_000;
+const keyOf = (tabId: number) => `offer:${tabId}`;
+async function offerFor(tabId: number, origin?: string) {
+  const o = (await chrome.storage.session.get(keyOf(tabId)))[keyOf(tabId)] as Offer | undefined;
+  return o && Date.now() - o.at < OFFER_MS && (!origin || o.origin === origin) ? o : undefined;
+}
+const tell = (tabId: number, o: Offer) =>
+  chrome.tabs.sendMessage(tabId, { type: "offer", origin: o.origin, username: o.username, update: Boolean(o.update) }, { frameId: 0 }).catch(() => {});
+
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  const tabId = sender.tab?.id;
+  // where it came from is taken from Chrome, never from the message (spec Section 4.6)
+  if (sender.id !== chrome.runtime.id || sender.frameId !== 0 || tabId === undefined || !sender.origin) return;
+  const origin = sender.origin;
+  if (msg?.type === "submitted" && typeof msg.password === "string" && typeof msg.username === "string") {
+    void (async () => {
+      const u = await getUnlocked();
+      if (!u) return; // locked: nothing is kept
+      const here = (await pull(u)).entries.filter((e) => e.item.urls.includes(origin));
+      const same = here.find((e) => e.item.username === msg.username);
+      if (same?.item.password === msg.password || (!msg.username && here.some((e) => e.item.password === msg.password))) return;
+      const o: Offer = { origin, username: msg.username, password: msg.password, update: same?.id, at: Date.now() };
+      await chrome.storage.session.set({ [keyOf(tabId)]: o });
+      await tell(tabId, o);
+    })();
+  } else if (msg?.type === "dismiss-offer") {
+    void chrome.storage.session.remove(keyOf(tabId));
+  } else if (msg?.type === "save-offer") {
+    void (async () => {
+      const o = await offerFor(tabId, origin);
+      const u = await getUnlocked();
+      if (!o || !u) return reply({ ok: false, locked: !u });
+      try {
+        const entry = o.update ? (await pull(u)).entries.find((e) => e.id === o.update) ?? null : null;
+        const item: Item = entry
+          ? { ...entry.item, password: o.password, updated_at: Date.now() }
+          : { name: new URL(origin).hostname.replace(/^www\./, ""), username: o.username, password: o.password, urls: [origin], notes: "", updated_at: Date.now() };
+        await save(u, entry, item);
+        await chrome.storage.session.remove(keyOf(tabId));
+        reply({ ok: true });
+      } catch {
+        reply({ ok: false });
+      }
+    })();
+    return true; // replies later
+  }
+});
+
+// a normal form submit loads a new page: show the offer there too, once
+chrome.tabs.onUpdated.addListener(async (tabId, info) => {
+  if (info.status !== "complete") return;
+  const o = await offerFor(tabId);
+  if (!o || o.loaded) return;
+  await chrome.storage.session.set({ [keyOf(tabId)]: { ...o, loaded: true } });
+  await tell(tabId, o);
+});
+chrome.tabs.onRemoved.addListener((tabId) => void chrome.storage.session.remove(keyOf(tabId)));
