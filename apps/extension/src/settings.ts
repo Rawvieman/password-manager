@@ -1,6 +1,7 @@
 // Settings, in a full tab (spec Section 4.3 "Paste"). The popup's rail opens it as the options page.
 import { LOCK_AFTER_DEFAULT, enrollStay, forgetStay, getUnlocked, lock } from "./lock";
 import { getSetupKey, saveSetupKey } from "./storage";
+import { serverName } from "./server";
 import { unlockHere } from "./unlock-here";
 import { $, PADLOCK, applyTheme, clearClipboardSoon, drawCells } from "./ui";
 
@@ -20,6 +21,7 @@ async function render() {
   const unlocked = key && (await getUnlocked());
   $("#who").textContent = key ? key.email : "No account on this browser yet.";
   $("#account").hidden = !key;
+  $("#server-name").textContent = serverName(key?.server);
   $("#locked-hint").hidden = !!unlocked;
   $("#key-group").hidden = !unlocked;
   $("#lock-row").hidden = !unlocked;

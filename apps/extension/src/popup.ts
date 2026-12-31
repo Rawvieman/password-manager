@@ -669,7 +669,11 @@ document.addEventListener("keydown", (event) => {
 let request: Extract<Request, { kind: "code" }> | undefined;
 
 async function askPairing() {
-  const r = session && (await pendingRequest(session).catch((e) => void console.error("pairing:", e)));
+  // a 404: the server doesn't have pairing (a self-hosted one on an older version)
+  const r = session && (await pendingRequest(session).catch((e) => {
+    if (!(e instanceof ApiError && e.status === 404)) console.error("pairing:", e);
+    return undefined;
+  }));
   if (!r) return;
   if (r.kind === "mismatch") return void toast("A new-browser request didn't check out and was cancelled.");
   request = r;

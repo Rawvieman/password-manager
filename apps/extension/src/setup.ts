@@ -1,7 +1,8 @@
 // Registration, spec Section 4.1. Runs in a full tab: a popup would close and lose vk.
 import { toBase64Url } from "@password-manager/sdk/bytes";
 import { newVault, register, type NewVault } from "./account";
-import { ApiError } from "./api";
+import { ApiError, serverUrl } from "./api";
+import { chooseServer } from "./server";
 import { saveSetupKey } from "./storage";
 import { $, PADLOCK, clearError, drawCells, esc, fieldError, transition } from "./ui";
 
@@ -35,9 +36,9 @@ const email = () => $<HTMLInputElement>("#email").value.trim().toLowerCase();
 const password = () => $<HTMLInputElement>("#password").value;
 
 // 1. account
-$("#account-form").addEventListener("submit", (event) => {
+$("#account-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const fields = ["#email", "#password", "#confirm"].map((s) => $<HTMLInputElement>(s));
+  const fields = ["#email", "#password", "#confirm", "#server"].map((s) => $<HTMLInputElement>(s));
   const [emailInput, passwordInput, confirmInput] = fields;
   fields.forEach(clearError);
 
@@ -46,6 +47,7 @@ $("#account-form").addEventListener("submit", (event) => {
   if (passwordInput.value.length < 12) invalid.push(fieldError(passwordInput, "Use at least 12 characters."));
   else if (confirmInput.value !== passwordInput.value) invalid.push(fieldError(confirmInput, "This doesn't match the password above."));
   if (invalid.length) return invalid[0].focus();
+  if (!(await chooseServer(fields[3]))) return;
 
   if (confirmed) return create(); // back here only to change the email after a 409
   $("#words").innerHTML = words.map((w, n) => `<li style="--n:${n}">${esc(w)}</li>`).join("");
@@ -93,7 +95,7 @@ async function create() {
   button.textContent = "Creating your vault…";
   try {
     const accountSecret = await register(email(), password(), vault!);
-    await saveSetupKey({ email: email(), accountSecret: toBase64Url(accountSecret), vkEpoch: 0 }, $<HTMLInputElement>("#sync").checked);
+    await saveSetupKey({ email: email(), accountSecret: toBase64Url(accountSecret), vkEpoch: 0, server: await serverUrl() }, $<HTMLInputElement>("#sync").checked);
     // the words and vk are no longer needed on this page (spec 4.1 step 1)
     accountSecret.fill(0);
     vault!.vk.fill(0);

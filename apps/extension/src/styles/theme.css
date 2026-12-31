@@ -91,7 +91,7 @@ button { cursor: pointer; font: inherit; }
 /* fields */
 label, .label-text { font-weight: 500; font-size: 14px; }
 .field-group { display: grid; gap: 6px; }
-input[type=text], input[type=email], input[type=password], input[type=search], textarea {
+input[type=text], input[type=email], input[type=url], input[type=password], input[type=search], textarea {
   width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--field); border-radius: 0;
   background: var(--bg); color: var(--fg); font: 400 15px/1.4 Figtree, system-ui, sans-serif;
 }

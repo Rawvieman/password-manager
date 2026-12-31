@@ -151,3 +151,8 @@ input.switch:checked::before { transform: translateX(20px); background: #000; }
 .top a.step svg { width: 16px; height: 16px; margin-left: -4px; }
 .top a.step:hover { color: #fff; }
 #unlock-form { padding: 18px; border: 1px solid var(--rule); }
+
+/* the server field, tucked away: most people use the default */
+.server-box summary { width: fit-content; color: var(--muted); font-size: 14px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.server-box[open] summary { margin-bottom: 12px; }
+.server-name { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 14px ui-monospace, monospace; }

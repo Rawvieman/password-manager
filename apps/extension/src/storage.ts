@@ -5,6 +5,7 @@ export interface SetupKey {
   email: string;
   accountSecret: string; // base64url, 32 bytes
   vkEpoch: number;
+  server?: string; // where the account lives; absent on keys made before self-hosting, meaning the default
 }
 
 /** This browser's setup key; if it has none, the one Chrome sync brought from another browser (Section 4.3 step 1). */

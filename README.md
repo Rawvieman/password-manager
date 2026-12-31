@@ -286,6 +286,21 @@ Rotation, once a setup needs replacing:
 
 Nothing changes for the user: they log in as normal. Not built in v1; the `setup_version` column and `/register/rotate` are added when a setup first needs replacing.
 
+### 4.13 Choosing a server (self-hosting)
+
+Anyone can run the server and use the published extension with it. Each account lives on one server, chosen once.
+
+1. Sign-up (Section 4.1) and setting up a browser (Section 4.3) have a server address field, collapsed under "Using your own server?". Empty means the official server.
+2. The address must be `https://`, except `localhost` and `127.0.0.1` (plain `http`, for development; typed without a scheme they get `http`). It may include a path, for a server behind a reverse proxy at `/vault`. Before anything is sent, the client calls `GET /health` there.
+3. The address is stored in the setup key next to `account_secret`, so setup-key sync carries it. A setup key without one means the official server. Pairing (Section 4.3.1) runs through the server, so the new device must be given the address first.
+4. Settings shows the account's server, read-only. Moving to another server means a new account there and an import; changing the address in place would point at a different, empty vault.
+
+A self-hosted server gets the same guarantees as the official one: it sees only ciphertext, OPAQUE messages and metadata (Section 1). Its operator also sees who uses it and when. Each server has its own OPAQUE setup (Section 3), so an account cannot be moved by copying rows between servers.
+
+No extra permission is requested: the content script's `<all_urls>` match already lets extension pages reach any origin without CORS. If that match is ever narrowed, the client requests the chosen origin as an optional host permission at step 2.
+
+One account per browser in v1. Several accounts on different servers at once, with a switcher in the popup, is reserved for later (Section 8).
+
 ---
 
 ## 5. Extension architecture (Chrome MV3)
@@ -302,7 +317,7 @@ Nothing changes for the user: they log in as normal. Not built in v1; the `setup
 
 Message passing between contexts uses `chrome.runtime.sendMessage`. The service worker validates `sender.id` equals the extension's own id on every message. For autofill it uses `sender.origin`, `sender.tab.id`, and `sender.frameId` from Chrome, never values from the message body (Section 4.6).
 
-Permissions: `storage`, `alarms`; `host_permissions` for the API origin only. One content script declared in the manifest for `<all_urls>`, needed for the in-field icon and the save prompt; it reads field values only when clicked or when a login form is submitted.
+Permissions: `storage`, `alarms`; `host_permissions` for the official server only (a self-hosted one is reached through the content script's match; Section 4.13). One content script declared in the manifest for `<all_urls>`, needed for the in-field icon and the save prompt; it reads field values only when clicked or when a login form is submitted.
 
 ---
 
@@ -344,6 +359,7 @@ Permissions: `storage`, `alarms`; `host_permissions` for the API origin only. On
 - TOTP, secure notes, cards, attachments.
 - Sharing via per-item keys wrapped to recipients' public keys (needs a post-quantum KEM such as ML-KEM).
 - Firefox (MV3 differences in `storage.session`), mobile.
+- Several accounts at once, each on its own server, with a switcher in the popup (Section 4.13).
 - WebAuthn PRF as an alternative to the master password.
 
 ---

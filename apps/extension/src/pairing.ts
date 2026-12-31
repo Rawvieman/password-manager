@@ -2,7 +2,7 @@
 // signed-in one (O) answers from its popup. The server only relays.
 import { fromBase64Url as b, toBase64Url as t } from "@password-manager/sdk/bytes";
 import { commitMatches, newNonce, newPairing, openOnNewDevice, pairCode, sealForNewDevice } from "@password-manager/sdk/pair";
-import { API, ApiError, call, post } from "./api";
+import { ApiError, call, post, serverUrl } from "./api";
 import type { Unlocked } from "./lock";
 import { getSetupKey } from "./storage";
 
@@ -22,7 +22,7 @@ export async function pairFromNewDevice(email: string, update: (u: NewDeviceUpda
     let revealed = false;
     for (;;) {
       if (signal.aborted) throw new Error("stopped");
-      const r = await fetch(`${API}/pair/${pair_id}`, { signal }).catch((e) => {
+      const r = await fetch(`${await serverUrl()}/pair/${pair_id}`, { signal }).catch((e) => {
         if (signal.aborted) throw new Error("stopped");
         throw e;
       });

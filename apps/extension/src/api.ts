@@ -1,4 +1,13 @@
-export const API = "http://127.0.0.1:3000";
+import { getSetupKey } from "./storage";
+
+// ponytail: the official server's address goes here once there is one
+export const DEFAULT_SERVER = "http://127.0.0.1:3000";
+
+let chosen: string | undefined;
+/** Before an account exists here (sign-up, setting up this browser), the server the user picked. */
+export const useServer = (server: string) => void (chosen = server);
+/** The account's server: picked on this page, else the setup key's, else the default. */
+export const serverUrl = async () => chosen ?? (await getSetupKey())?.server ?? DEFAULT_SERVER;
 
 export class ApiError extends Error {
   constructor(
@@ -10,8 +19,8 @@ export class ApiError extends Error {
 }
 
 /** The raw request, for callers that read the status themselves (sync's 409s). */
-export const request = (method: string, path: string, body?: unknown, token?: string) =>
-  fetch(`${API}${path}`, {
+export const request = async (method: string, path: string, body?: unknown, token?: string) =>
+  fetch(`${await serverUrl()}${path}`, {
     method,
     headers: {
       ...(body !== undefined && { "content-type": "application/json" }),

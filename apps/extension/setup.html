@@ -54,6 +54,15 @@
         <input id="confirm" type="password" autocomplete="new-password" aria-describedby="confirm-error">
         <p class="error" id="confirm-error" hidden></p>
       </div>
+      <details class="server-box">
+        <summary>Using your own server?</summary>
+        <div class="field-group">
+          <label for="server">Server address</label>
+          <input id="server" type="url" inputmode="url" placeholder="https://vault.example.com" spellcheck="false" aria-describedby="server-hint server-error">
+          <p class="hint" id="server-hint">Leave it empty for the official server. Your vault is stored there, encrypted.</p>
+          <p class="error" id="server-error" hidden></p>
+        </div>
+      </details>
       <label class="check">
         <input type="checkbox" id="sync" checked>
         <span><b>Sync setup key with Chrome.</b> <span class="muted">Your other Chrome browsers can unlock with just your password. Untick it for the strictest setup: each new device then needs your recovery phrase.</span></span>

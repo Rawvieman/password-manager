@@ -2,7 +2,8 @@
 // plus the master password, then a normal unlock. A wrong secret fails exactly like a wrong password.
 import { fromBase64Url, toBase64Url } from "@password-manager/sdk/bytes";
 import { deriveAccountSecret, mnemonicToVaultKey } from "@password-manager/sdk/key";
-import { ApiError, post } from "./api";
+import { ApiError, post, serverUrl } from "./api";
+import { chooseServer } from "./server";
 import { pairFromNewDevice } from "./pairing";
 import { WrongPassword, unlock } from "./session";
 import { saveSetupKey, type SetupKey } from "./storage";
@@ -32,12 +33,15 @@ function stopPairing() {
   $("#pair-btn").hidden = false;
   pairStatus("");
 }
-input("email").addEventListener("input", stopPairing); // the approval is for one email
+input("email").addEventListener("input", stopPairing); // the approval is for one email, on one server
+input("server").addEventListener("input", stopPairing);
 
 $("#pair-btn").addEventListener("click", async () => {
   const email = input("email").value.trim().toLowerCase();
   clearError(input("email"));
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return void fieldError(input("email"), "Enter your email first.").focus();
+  clearError(input("server"));
+  if (!(await chooseServer(input("server")))) return;
   stopPairing();
   const run = (pairing = new AbortController());
   $("#pair-btn").hidden = true;
@@ -100,7 +104,7 @@ function secretFrom(): Uint8Array | string {
 $("#device-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const email = input("email").value.trim().toLowerCase();
-  const fields = [input("email"), $("#phrase"), input("setupkey"), input("password")];
+  const fields = [input("email"), $("#phrase"), input("setupkey"), input("password"), input("server")];
   fields.forEach(clearError);
   $("#device-error").hidden = true;
 
@@ -110,13 +114,14 @@ $("#device-form").addEventListener("submit", async (event) => {
   if (typeof secret === "string") invalid.push(fieldError(method() === "pair" ? $("#pair-btn") : method() === "key" ? input("setupkey") : $("#phrase"), secret));
   if (!input("password").value) invalid.push(fieldError(input("password"), "Enter your master password."));
   if (invalid.length || typeof secret === "string") return invalid[0].focus();
+  if (!(await chooseServer(input("server")))) return;
 
   const button = $<HTMLButtonElement>("#device-btn");
   button.disabled = true;
   button.textContent = "Checking…";
   try {
     const { vk_epoch } = method() === "pair" && paired ? { vk_epoch: paired.vkEpoch } : await post<{ vk_epoch: number }>("/pre-login", { email });
-    const key: SetupKey = { email, accountSecret: toBase64Url(secret), vkEpoch: vk_epoch };
+    const key: SetupKey = { email, accountSecret: toBase64Url(secret), vkEpoch: vk_epoch, server: await serverUrl() };
     await unlock(input("password").value, key);
     await saveSetupKey(key, input("sync").checked);
     input("password").value = "";
