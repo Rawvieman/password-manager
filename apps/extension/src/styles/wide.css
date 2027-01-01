@@ -47,13 +47,11 @@ body.wide { width: 720px; height: 600px; }
 .wide #v-vault .bar .title { font-size: 28px; letter-spacing: -.045em; }
 .wide #v-vault .bar :focus-visible { outline-color: var(--fg); }
 .wide .search { padding-top: 0; }
-.wide .site-hero h2 { font-size: 36px; }
 
 /* the open item stays marked in the list */
 .rows li:has(> .row[aria-current]) { background: var(--hover); }
 .rows li:has(> .row[aria-current])::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--fg); }
 .rows li:has(> .row[aria-current]) .name { font-weight: 600; }
-.hero-rows li:has(> .row[aria-current]) { box-shadow: inset 3px 0 0 #000; background: rgba(255, 255, 255, .35); }
 
 /* item: a big black header, the avatar in teal */
 .item-hero { display: grid; grid-template-columns: auto 1fr auto; align-items: end; gap: 14px; flex: none; padding: 32px 12px 20px 20px; background: #000; color: #fff; border-bottom: 1px solid var(--rule); }

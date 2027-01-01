@@ -300,21 +300,32 @@ function rows(list: Entry[]) {
     .join("")}</ul>`;
 }
 
+const HERO_MAX = 3; // the rest of the vault stays in view below
+let heroAll = false; // "Show N more" was pressed
+const heroShown = (list: Entry[]) => (heroAll ? list : list.slice(0, HERO_MAX));
+
 function siteHero(list: Entry[]) {
+  const shown = heroShown(list);
+  const more = list.length - shown.length;
   return `<section class="site-hero" aria-labelledby="hero-title">
-    <p class="eyebrow">${list.length} ${list.length === 1 ? "login" : "logins"} for</p>
-    <h2 id="hero-title">${esc(site)}</h2>
-    <ul class="hero-rows">${list
+    <div class="hero-head">
+      <p class="eyebrow">On this site</p>
+      <h2 id="hero-title" title="${esc(site)}">${esc(site)}</h2>
+      <span class="hero-count" aria-label="${list.length} ${list.length === 1 ? "login" : "logins"}">${list.length}</span>
+    </div>
+    <ul class="rows hero-rows">${shown
       .map(
+        // logins for one site often share a name, so the username leads
         (e) => `<li>
           <button class="row" type="button" data-open="${e.id}">
             ${avatar(e.item)}
-            <span class="text"><span class="name">${esc(e.item.name)}</span><span class="user">${esc(e.item.username)}</span></span>
+            <span class="text"><span class="name">${esc(e.item.username || e.item.name)}</span><span class="user">${esc(e.item.username ? e.item.name : host(urlOf(e.item)))}</span></span>
           </button>
           <button class="hero-fill" type="button" data-fill="${e.id}" aria-label="Fill ${esc(e.item.name)}" title="Fill">${icon("fill")}</button>
         </li>`,
       )
       .join("")}</ul>
+    ${more ? `<button class="hero-more" type="button" data-go="hero-more">Show ${more} more</button>` : ""}
   </section>`;
 }
 
@@ -350,7 +361,8 @@ function renderList() {
   }
 
   const here = query ? [] : found.filter((e) => canFill(e.item)).sort((a, b) => fitness(b.item) - fitness(a.item));
-  results = [...here, ...found.filter((e) => !here.includes(e))];
+  const top = heroShown(here);
+  results = [...top, ...found.filter((e) => !top.includes(e))];
   list.innerHTML =
     (here.length ? siteHero(here) : "") +
     `<p class="section-label">${query ? `${found.length} ${found.length === 1 ? "result" : "results"}` : `All items · ${found.length}`}</p>${rows(found)}`;
@@ -598,6 +610,11 @@ $("#g-use").addEventListener("click", () => {
 async function go(where: string) {
   if (where === "back") return back();
   if (where === "new") return openEdit(null);
+  if (where === "hero-more") {
+    heroAll = true;
+    renderList();
+    return $<HTMLElement>(`.hero-rows li:nth-child(${HERO_MAX + 1}) .row`)?.focus();
+  }
   if (where === "new-named") return openEdit(null, $<HTMLInputElement>("#q").value.trim());
   if (where === "edit") return openEdit(current);
   if (where === "pick") return openGenerator("v-edit");
