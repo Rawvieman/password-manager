@@ -156,3 +156,4 @@ input.switch:checked::before { transform: translateX(20px); background: #000; }
 .server-box summary { width: fit-content; color: var(--muted); font-size: 14px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .server-box[open] summary { margin-bottom: 12px; }
 .server-name { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 14px ui-monospace, monospace; }
+.small-print { margin: 8px 0 0; font-size: 13px; }

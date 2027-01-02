@@ -1,5 +1,6 @@
 // The content script, on every page's top frame (spec Section 4.6). It finds login fields and draws a
-// small icon in them, and fills them when the popup says so. The only thing it ever reads is a login
+// small icon in them, and fills them when the popup says so. On sign-up and change-password forms the
+// icon suggests a strong password instead. The only thing it ever reads is a login
 // form's two fields when that form is submitted, for the "Save this login?" prompt.
 // No imports: content scripts can't be modules.
 
@@ -17,6 +18,16 @@ function usernameFor(pw: HTMLInputElement) {
   const before = (scope: ParentNode) =>
     [...scope.querySelectorAll<HTMLInputElement>("input")].filter((i) => textLike(i) && i.compareDocumentPosition(pw) & Node.DOCUMENT_POSITION_FOLLOWING).at(-1);
   return before(pw.form ?? document) ?? (pw.form ? before(document) : undefined);
+}
+
+/** A field for a new password: sign-up, or the new one on a change-password form. */
+function isNew(pw: HTMLInputElement) {
+  if (pw.autocomplete === "new-password") return true;
+  if (pw.autocomplete === "current-password") return false;
+  if (/new|confirm|repeat|retype|again|sign.?up|regist/i.test(`${pw.name} ${pw.id}`)) return true;
+  // ponytail: two fields are taken as password and confirm; a current + new form without hints gets the generator on both
+  const all = [...(pw.form ?? document).querySelectorAll<HTMLInputElement>('input[type="password"]')].filter(visible);
+  return all.length >= 2 && all.indexOf(pw) >= all.length - 2; // a third field, before them, is the current password
 }
 
 /** Sign-ins split over two pages (Google, Microsoft, Amazon) ask for the username alone first. */
@@ -63,8 +74,8 @@ function place() {
 
 function scan() {
   const pws = passwordFields();
-  // ponytail: sign-up and change-password forms get no icon until the save prompt and generator come here
-  const fields = pws.filter((pw) => pw.autocomplete !== "new-password").flatMap((pw) => [usernameFor(pw), pw]);
+  // a sign-up form's email field gets no list: there's nothing saved to fill there yet
+  const fields = pws.flatMap((pw) => (isNew(pw) ? [pw] : [usernameFor(pw), pw]));
   for (const field of pws.length ? fields : loneUsernames()) {
     if (!field || badges.has(field)) continue;
     badges.set(field, badge());
@@ -223,7 +234,10 @@ function placeMenu() {
 
 async function openMenu(field: HTMLInputElement) {
   const before = field.value;
-  const r = (await chrome.runtime.sendMessage({ type: "matches" }).catch(() => undefined)) as { locked: boolean; logins: Match[] } | undefined;
+  const suggest = field.type === "password" && isNew(field);
+  const r = (await chrome.runtime.sendMessage({ type: suggest ? "generate" : "matches" }).catch(() => undefined)) as
+    | { locked: boolean; logins: Match[]; password?: string }
+    | undefined;
   // moved on, or typed while the list was loading
   if (!r || document.activeElement !== field || field.value !== before) return;
   closeMenu();
@@ -244,23 +258,29 @@ async function openMenu(field: HTMLInputElement) {
     .user { color: #a3a3a3; font-size: 13px; }
     .row:hover .user, .row.on .user { color: #000; }
     .empty { margin: 0; padding: 10px 12px; color: #a3a3a3; }
+    .pw { font-family: ui-monospace, monospace; font-size: 12px; }
   </style><div class="menu" role="listbox" aria-label="Password manager"><div class="head">Password manager</div></div>`;
   const list = root.querySelector(".menu")!;
   const picks = new Map<Element, () => void>();
-  const row = (name: string, user: string, onPick: () => void) => {
+  const row = (name: string, user: string, onPick: () => void, tile?: string) => {
     const el = document.createElement("div");
     el.className = "row";
     el.setAttribute("role", "option");
     el.innerHTML = `<span class="tile"></span><span class="text"><span class="name"></span><span class="user"></span></span>`;
     // page and item data go in as text, never HTML
-    el.querySelector(".tile")!.textContent = (name.trim()[0] ?? "?").toUpperCase();
+    el.querySelector(".tile")!.textContent = tile ?? (name.trim()[0] ?? "?").toUpperCase();
     el.querySelector(".name")!.textContent = name;
     el.querySelector(".user")!.textContent = user;
     picks.set(el, onPick);
     list.append(el);
   };
   const openPopup = () => (closeMenu(), chrome.runtime.sendMessage({ type: "open-popup" }).catch(() => {}));
-  if (r.locked) row("Unlock to fill", "Opens Password manager", openPopup);
+  if (r.locked) row(suggest ? "Unlock to suggest a password" : "Unlock to fill", "Opens Password manager", openPopup);
+  else if (suggest && r.password) {
+    const password = r.password;
+    row("Use a strong password", password, () => useGenerated(field, password), "+");
+    list.querySelector(".row .user")!.classList.add("pw");
+  }
   else if (!r.logins.length) {
     const p = document.createElement("p");
     p.className = "empty";
@@ -277,6 +297,18 @@ async function openMenu(field: HTMLInputElement) {
   (field.closest("dialog") ?? document.documentElement).append(host);
   menu = { field, host, root, picks, at: -1 };
   placeMenu();
+}
+
+/** Fills the new password, and its confirm field, and keeps it in the service worker for the save prompt. */
+function useGenerated(field: HTMLInputElement, password: string) {
+  const scope = field.form ?? document;
+  const news = passwordFields().filter((p) => (p.form ?? document) === scope && isNew(p));
+  for (const p of news) type(p, password);
+  closeMenu();
+  filledAt = Date.now();
+  field.focus();
+  const username = usernameFor(news[0] ?? field)?.value.trim() ?? "";
+  chrome.runtime.sendMessage({ type: "generated", username, password }).catch(() => {});
 }
 
 const rowAt = (m: Menu, x: number, y: number) => [...m.picks.keys()].find((el) => el.contains(m.root.elementFromPoint(x, y)));

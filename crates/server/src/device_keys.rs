@@ -33,13 +33,17 @@ pub async fn enroll(
         .await
         .map_err(internal)?;
 
-    sqlx::query("INSERT INTO device_keys (token_hash, user_id, key) VALUES ($1, $2, $3)")
-        .bind(Sha256::digest(&req.token.0).as_slice())
-        .bind(session.user_id)
-        .bind(&req.key.0)
-        .execute(&app.db)
-        .await
-        .map_err(internal)?;
+    // the key belongs to the device this session is for
+    sqlx::query(
+        "INSERT INTO device_keys (token_hash, user_id, key, device_id, device_name)
+         SELECT $1, user_id, $2, device_id, device_name FROM sessions WHERE token_hash = $3",
+    )
+    .bind(Sha256::digest(&req.token.0).as_slice())
+    .bind(&req.key.0)
+    .bind(&session.token_hash)
+    .execute(&app.db)
+    .await
+    .map_err(internal)?;
 
     Ok(StatusCode::NO_CONTENT)
 }
@@ -61,15 +65,20 @@ pub async fn open(
     State(app): State<AppState>,
     Json(req): Json<TokenRequest>,
 ) -> Result<Json<OpenResponse>, StatusCode> {
-    let row: Option<(Uuid, Vec<u8>)> = sqlx::query_as(
-        "UPDATE device_keys SET last_used = now() WHERE token_hash = $1 AND last_used > now() - make_interval(days => $2) RETURNING user_id, key"
+    let row: Option<(Uuid, Vec<u8>, Uuid, String)> = sqlx::query_as(
+        "UPDATE device_keys SET last_used = now() WHERE token_hash = $1 AND last_used > now() - make_interval(days => $2)
+         RETURNING user_id, key, device_id, device_name",
     ).bind(Sha256::digest(&req.token.0).as_slice()).bind(UNUSED_DAYS).fetch_optional(&app.db).await.map_err(internal)?;
 
-    let Some((user_id, key)) = row else {
+    let Some((user_id, key, device_id, device_name)) = row else {
         return Err(StatusCode::UNAUTHORIZED);
     };
 
-    let session_token = session::create(&app.db, user_id).await?;
+    let device = session::Device {
+        device_id,
+        device_name,
+    };
+    let session_token = session::create(&app.db, user_id, &device).await?;
     Ok(Json(OpenResponse {
         key: URL_SAFE_NO_PAD.encode(key),
         session_token,

@@ -1,5 +1,6 @@
 // Settings, in a full tab (spec Section 4.3 "Paste"). The popup's rail opens it as the options page.
 import { LOCK_AFTER_DEFAULT, enrollStay, forgetStay, getUnlocked, lock, signOut } from "./lock";
+import { call } from "./api";
 import { getSetupKey, saveSetupKey } from "./storage";
 import { serverName } from "./server";
 import { unlockHere } from "./unlock-here";
@@ -25,6 +26,8 @@ async function render() {
   $("#locked-hint").hidden = !!unlocked;
   $("#key-group").hidden = !unlocked;
   $("#lock-row").hidden = !unlocked;
+  $("#devices").hidden = !unlocked;
+  if (unlocked) void renderDevices(unlocked.token);
   const slot = $("#unlock-slot");
   if (key && !unlocked && slot.hidden) await unlockHere($("#unlock-form"));
   slot.hidden = !key || !!unlocked;
@@ -39,6 +42,57 @@ async function render() {
   $("#lock-hint").textContent = stayUnlocked
     ? "Off while Stay unlocked is on. Lock from the popup when you step away."
     : "Without use. The vault always locks when Chrome closes.";
+}
+
+interface DeviceInfo {
+  device_id: string;
+  name: string;
+  last_used: number; // seconds
+  current: boolean;
+}
+
+const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+function ago(seconds: number) {
+  const m = Math.round((Date.now() / 1000 - seconds) / 60);
+  if (m < 60) return rtf.format(-m, "minute");
+  if (m < 1440) return rtf.format(-Math.round(m / 60), "hour");
+  return rtf.format(-Math.round(m / 1440), "day");
+}
+
+async function renderDevices(token: string) {
+  const box = $("#device-rows");
+  let list: DeviceInfo[];
+  try {
+    list = await call<DeviceInfo[]>("GET", "/devices", undefined, token);
+  } catch {
+    box.replaceChildren(Object.assign(document.createElement("div"), { className: "row muted", textContent: "Can't load your devices right now." }));
+    return;
+  }
+  box.replaceChildren(
+    ...list.map((d) => {
+      const row = document.createElement("div");
+      row.className = "row";
+      const text = document.createElement("div");
+      text.className = "row-text";
+      const name = document.createElement("b");
+      name.textContent = d.name;
+      const when = document.createElement("span");
+      when.className = "muted";
+      when.textContent = d.current ? "This device" : `Last used ${ago(d.last_used)}`;
+      text.append(name, when);
+      row.append(text);
+      if (!d.current) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn ghost small";
+        btn.dataset.signOutDevice = d.device_id;
+        btn.textContent = "Sign out";
+        btn.setAttribute("aria-label", `Sign out ${d.name}`);
+        row.append(btn);
+      }
+      return row;
+    }),
+  );
 }
 
 $<HTMLInputElement>(`input[name="theme"][value="${localStorage.getItem("theme") ?? "system"}"]`).checked = true;
@@ -76,6 +130,12 @@ document.addEventListener("click", async (event) => {
     await clearClipboardSoon();
     el.textContent = "Copied";
     setTimeout(() => (el.textContent = "Copy"), 1500);
+  } else if (el?.dataset.signOutDevice) {
+    const u = await getUnlocked();
+    if (!u) return;
+    el.disabled = true;
+    await call("DELETE", `/devices/${el.dataset.signOutDevice}`, undefined, u.token).catch(() => {}); // 404: already gone
+    await renderDevices(u.token);
   } else if (el?.id === "sign-out") {
     // two clicks: the first says what it costs, the second signs out
     if (el.dataset.armed) return void (await signOut(), location.reload());

@@ -2,6 +2,7 @@
 // memory only, gone when the browser closes, and shared by the popup and every extension tab.
 // Checking and locking are in lock.ts, so the service worker doesn't load OPAQUE.
 import * as opaque from "@serenity-kit/opaque";
+import { thisDevice } from "./this-device";
 import { fromBase64Url, toBase64Url, uuidToBytes } from "@password-manager/sdk/bytes";
 import { opaqueInput } from "@password-manager/sdk/key";
 import { deriveKek, unwrapVaultKey } from "@password-manager/sdk/wrap";
@@ -46,6 +47,7 @@ export async function login(password: string, key: SetupKey): Promise<Unlocked> 
   const s = await post<{ session_token: string; user_id: string; wrapped_vk: string }>("/login/finish", {
     login_id: done.login_id,
     ke3: done.ke3,
+    ...(await thisDevice()),
   });
   const ek = fromBase64Url(done.exportKey);
   const kek = deriveKek(ek);

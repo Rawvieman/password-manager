@@ -1,5 +1,6 @@
 // The service worker: runs when no extension page is open. Pages schedule the alarms; this handles them.
 import type { Item } from "@password-manager/sdk/item";
+import { generatePassword } from "@password-manager/sdk/generate";
 import { bestMatch } from "@password-manager/sdk/match";
 import { getUnlocked, touch } from "./lock";
 import { pull, save } from "./vault";
@@ -61,6 +62,19 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       const o: Offer = { origin, username: msg.username, password: msg.password, update: same?.id, at: Date.now() };
       await chrome.storage.session.set({ [keyOf(tabId)]: o });
       await tell(tabId, o);
+    })();
+  } else if (msg?.type === "generate") {
+    // only while unlocked, so the new password can always be saved
+    void getUnlocked().then((u) =>
+      reply({ locked: !u, logins: [], password: u && generatePassword({ length: 20, upper: true, digits: true, symbols: true, avoidSimilar: false }).password }),
+    );
+    return true;
+  } else if (msg?.type === "generated" && typeof msg.password === "string" && typeof msg.username === "string") {
+    // kept as an offer, not shown yet: the submit shows it with the final username, or the next page load does
+    void (async () => {
+      if (!(await getUnlocked())) return;
+      const o: Offer = { origin, username: msg.username, password: msg.password, at: Date.now() };
+      await chrome.storage.session.set({ [keyOf(tabId)]: o });
     })();
   } else if (msg?.type === "matches") {
     // the in-page list: names and usernames only, never passwords (spec Section 4.6 step 3)

@@ -114,6 +114,8 @@ pub async fn login_start(
 pub struct LoginFinishRequest {
     login_id: Uuid,
     ke3: Base64,
+    #[serde(flatten)]
+    device: session::Device,
 }
 
 #[derive(Serialize)]
@@ -130,7 +132,7 @@ pub async fn login_finish(
 ) -> Result<Json<LoginFinishResponse>, StatusCode> {
     let user_id = verify(&app.db, req.login_id, &req.ke3.0).await?;
 
-    let session_token = session::create(&app.db, user_id).await?;
+    let session_token = session::create(&app.db, user_id, &req.device).await?;
     let (wrapped_vk, vk_epoch): (Vec<u8>, i32) =
         sqlx::query_as("SELECT wrapped_vk, vk_epoch FROM users WHERE user_id = $1")
             .bind(user_id)

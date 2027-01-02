@@ -114,9 +114,11 @@ const login = async (email: string, password: string) => {
 // right password: a session, and the returned wrapped_vk unwraps to our vk
 const ok = await login(email, password);
 assert.ok(ok.done, "client rejected the right password");
+const deviceA = { device_id: crypto.randomUUID(), device_name: "Test browser A" };
 const fin = await post("/login/finish", {
   login_id: ok.login_id,
   ke3: ok.done.finishLoginRequest,
+  ...deviceA,
 });
 assert.equal(fin.status, 200);
 const session = await fin.json();
@@ -260,6 +262,7 @@ assert.equal(
 const replay = await post("/login/finish", {
   login_id: ok.login_id,
   ke3: ok.done.finishLoginRequest,
+  ...deviceA,
 });
 assert.equal(replay.status, 401, "replayed login_id");
 
@@ -279,8 +282,32 @@ const forged = await login(email, password);
 const forgedRes = await post("/login/finish", {
   login_id: forged.login_id,
   ke3: toBase64Url(new Uint8Array(64)),
+  ...deviceA,
 });
 assert.equal(forgedRes.status, 401, "forged KE3");
+
+// signed-in devices (spec Section 4.4.2): B signs in, A lists both and signs B out
+{
+  const b = await login(email, password);
+  const long = await post("/login/finish", { login_id: b.login_id, ke3: b.done!.finishLoginRequest, device_id: crypto.randomUUID(), device_name: "x".repeat(65) });
+  assert.equal(long.status, 422, "device name over 64 characters");
+  const b2 = await login(email, password);
+  const deviceB = { device_id: crypto.randomUUID(), device_name: "Test phone B" };
+  const finB = await post("/login/finish", { login_id: b2.login_id, ke3: b2.done!.finishLoginRequest, ...deviceB });
+  assert.equal(finB.status, 200);
+  const tokenB = (await finB.json()).session_token;
+  const list = await (await call("GET", "/devices")).json();
+  assert.deepEqual(
+    list.map((d: { device_id: string; name: string; current: boolean }) => [d.device_id, d.name, d.current]).sort(),
+    [[deviceA.device_id, deviceA.device_name, true], [deviceB.device_id, deviceB.device_name, false]].sort(),
+  );
+  assert.ok(list.every((d: { last_used: number }) => Math.abs(d.last_used - Date.now() / 1000) < 60), "last used just now");
+  assert.equal((await call("DELETE", `/devices/${deviceB.device_id}`)).status, 204);
+  const asB = await fetch(`${API}/devices`, { headers: { authorization: `Bearer ${tokenB}` } });
+  assert.equal(asB.status, 401, "B's session ended");
+  assert.equal((await call("DELETE", `/devices/${deviceB.device_id}`)).status, 404, "already signed out");
+  assert.equal((await (await call("GET", "/devices")).json()).length, 1);
+}
 
 // device pairing: N is a new browser, O is signed in (spec Section 4.3.1)
 {
@@ -384,5 +411,5 @@ assert.equal(againAgain.status, 429);
 assert.equal(againAgain.headers.get("retry-after"), "2", "delay doubled");
 
 console.log(
-  "ok: register, login, unwrap vk; replay, wrong password, unknown email, forgery rejected; pairing",
+  "ok: register, login, unwrap vk; replay, wrong password, unknown email, forgery rejected; devices; pairing",
 );

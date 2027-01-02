@@ -1,7 +1,7 @@
 use axum::{
     Router,
     extract::DefaultBodyLimit,
-    routing::{get, post, put},
+    routing::{delete, get, post, put},
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use opaque_ke::ServerSetup;
@@ -10,6 +10,7 @@ use sqlx::PgPool;
 use std::sync::Arc;
 
 mod device_keys;
+mod devices;
 mod items;
 mod login;
 mod pair;
@@ -50,6 +51,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/device-keys", post(device_keys::enroll))
         .route("/device-keys/open", post(device_keys::open))
         .route("/device-keys/forget", post(device_keys::forget))
+        .route("/devices", get(devices::list))
+        .route("/devices/{device_id}", delete(devices::sign_out))
         .route("/pair/start", post(pair::start))
         .route("/pair/pending", get(pair::pending))
         .route("/pair/{pair_id}", get(pair::poll))
