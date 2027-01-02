@@ -2,11 +2,16 @@
 import type { Item } from "@password-manager/sdk/item";
 import { generatePassword } from "@password-manager/sdk/generate";
 import { bestMatch } from "@password-manager/sdk/match";
+import { call } from "./api";
 import { getUnlocked, touch } from "./lock";
 import { pull, save } from "./vault";
 
 chrome.alarms.onAlarm.addListener(async ({ name }) => {
-  if (name === "idle-check" && !(await getUnlocked())) await chrome.alarms.clear("idle-check"); // getUnlocked locks an idle vault
+  if (name === "idle-check") {
+    const u = await getUnlocked(); // locks an idle vault
+    if (u) await pairingBadge(u);
+    else await chrome.alarms.clear("idle-check");
+  }
   if (name === "clear-clipboard") {
     // a service worker has no clipboard: a hidden offscreen page clears it as it loads
     // ponytail: clears whatever is there, even if the user copied something else since; reading it first needs clipboardRead
@@ -17,6 +22,22 @@ chrome.alarms.onAlarm.addListener(async ({ name }) => {
     });
     await chrome.offscreen.closeDocument();
   }
+});
+
+// A new device asking to join (spec Section 4.3.1): checked every minute while unlocked, shown as a
+// badge on the toolbar icon. The popup asks for the code when it opens.
+async function pairingBadge(u: { token: string }) {
+  const waiting = await call<{ pair_id: string } | null>("GET", "/pair/pending", undefined, u.token).catch(() => null); // offline, or an older server
+  await chrome.action.setBadgeBackgroundColor({ color: "#76e1d6" });
+  await chrome.action.setBadgeTextColor({ color: "#000000" });
+  await chrome.action.setBadgeText({ text: waiting ? "1" : "" });
+  const { name } = chrome.runtime.getManifest();
+  await chrome.action.setTitle({ title: waiting ? `${name}: a new device is asking to join` : name });
+}
+
+// with "Stay unlocked", Chrome starting again unlocks here and starts the minute check
+chrome.runtime.onStartup.addListener(async () => {
+  if (await getUnlocked()) await chrome.alarms.create("idle-check", { periodInMinutes: 1 });
 });
 
 // The in-field icon opens the popup, where the user picks a login (spec Section 4.6 step 4).

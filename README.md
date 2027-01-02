@@ -171,7 +171,7 @@ Setup-key sync is a setting, on by default. Turning it off removes the key from 
 Runs in a full extension tab on the new device. The signed-in device must be unlocked. The server relays bytes it cannot read, and the code stops it from swapping in its own key.
 
 1. **New device (N)** asks for the email, generates an X-Wing key pair `(pk, sk)` and a 32-byte nonce `n_n`, and sends `POST /pair/start { email, commit }` with `commit = SHA-256("pm/pair-commit/v1" ‖ pk ‖ n_n)`. It shows "Open the extension on a signed-in device". The server answers unknown emails the same way and never completes them.
-2. **Signed-in device (O)** checks `GET /pair/pending` whenever its popup opens (N's screen says to open it). For a pending request it sends a fresh 32-byte nonce: `POST /pair/{id}/nonce { n_o }`.
+2. **Signed-in device (O)** checks `GET /pair/pending` whenever its popup opens (N's screen says to open it). While unlocked, its service worker also checks every minute and shows a badge on the toolbar icon while a request waits. For a pending request it sends a fresh 32-byte nonce: `POST /pair/{id}/nonce { n_o }`.
 3. **N** polls `GET /pair/{id}` (no session; the unguessable id is the capability) until `n_o` arrives, then reveals `POST /pair/{id}/reveal { pk, n_n }`, and displays `code = u32_be(SHA-256("pm/pair-code/v1" ‖ pk ‖ n_n ‖ n_o)[0..4]) mod 10^6` as six digits.
 4. **O** checks `SHA-256("pm/pair-commit/v1" ‖ pk ‖ n_n) == commit`, shows "A new device wants to join" with a code input, and computes the same code. The user types the code from N. O handles one pairing at a time and checks the typed code only against it. One attempt: a wrong code cancels the pairing (`POST /pair/{id}/cancel`), and so does Not me.
 5. **O** encapsulates: `(ct, ss) = XWing.encaps(pk)`, `k = HKDF(ikm = ss, salt = "", info = "pm/pair-key/v1" ‖ commit ‖ n_o, L = 32)`, `box = nonce(24) ‖ AEAD(k, nonce, account_secret ‖ u32_be(vk_epoch), ad = "pm/pair/v1" ‖ pair_id)`, and sends `POST /pair/{id}/deliver { ct, box }`.
@@ -230,7 +230,7 @@ Same-site matching on the browser-reported origin is the phishing defence: a loo
 
 ### 4.7 Password generator
 
-`crypto.getRandomValues` with rejection sampling over the chosen alphabet. Default 20 characters, all classes. Runs in the popup; nothing to specify.
+`crypto.getRandomValues` with rejection sampling over the chosen alphabet. Default 20 characters, all classes. A password lacking one of the chosen classes (lowercase always) is drawn again, because some sites insist on one of each. Runs in the popup, and in the service worker for sign-up forms (Section 4.6).
 
 ### 4.8 Master password change
 

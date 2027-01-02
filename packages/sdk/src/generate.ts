@@ -23,9 +23,15 @@ function randomIndex(n: number) {
   return buf[0] % n;
 }
 
-// ponytail: doesn't force one of each chosen kind; add that if sites start rejecting passwords
+/**
+ * At least one of each chosen kind (lowercase always), since some sites insist. Drawn again until it
+ * has them, which keeps every such password equally likely; `bits` ignores the small loss that costs.
+ */
 export function generatePassword(o: PasswordOptions): { password: string; bits: number } {
   const chars = alphabet(o);
-  const password = Array.from({ length: o.length }, () => chars[randomIndex(chars.length)]).join("");
+  const kinds = [/[a-z]/, o.upper && /[A-Z]/, o.digits && /[0-9]/, o.symbols && /[^a-zA-Z0-9]/].filter((k) => k instanceof RegExp);
+  let password: string;
+  do password = Array.from({ length: o.length }, () => chars[randomIndex(chars.length)]).join("");
+  while (!kinds.every((k) => k.test(password)));
   return { password, bits: Math.floor(o.length * Math.log2(chars.length)) };
 }

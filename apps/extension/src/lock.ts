@@ -101,5 +101,6 @@ export async function lock(u?: Unlocked) {
   await forgetStay(); // Lock means the password next time, even with "Stay unlocked" on
   await chrome.storage.session.remove("unlocked");
   await chrome.alarms.clear("idle-check");
+  await chrome.action.setBadgeText({ text: "" }); // a waiting device can't be approved while locked
   if (u) await post("/logout", {}, u.token).catch(() => {}); // offline or already expired: nothing to undo
 }

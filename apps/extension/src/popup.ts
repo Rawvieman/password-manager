@@ -723,7 +723,6 @@ document.addEventListener("keydown", (event) => {
 // ---- start -----------------------------------------------------------------
 
 // ---- a new browser asking to join (spec Section 4.3.1) -------------------------
-// ponytail: checked when the popup opens; the new browser's page says to open it
 
 let request: Extract<Request, { kind: "code" }> | undefined;
 
@@ -733,6 +732,7 @@ async function askPairing() {
     if (!(e instanceof ApiError && e.status === 404)) console.error("pairing:", e);
     return undefined;
   }));
+  if (!r || r.kind === "mismatch") void chrome.action.setBadgeText({ text: "" });
   if (!r) return;
   if (r.kind === "mismatch") return void toast("A new-browser request didn't check out and was cancelled.");
   request = r;
@@ -749,6 +749,7 @@ $("#pair-form").addEventListener("submit", async (event) => {
   if (typed.length !== 6) return void fieldError(input, "Enter the 6 digits shown on the new browser.").focus();
   const r = request;
   request = undefined;
+  void chrome.action.setBadgeText({ text: "" });
   $<HTMLButtonElement>("#pair-approve").disabled = true;
   const ok = await guard(() => r.check(typed));
   $<HTMLButtonElement>("#pair-approve").disabled = false;
@@ -760,6 +761,7 @@ $("#pair-form").addEventListener("submit", async (event) => {
 $("#pair-deny").addEventListener("click", async () => {
   const r = request;
   request = undefined;
+  void chrome.action.setBadgeText({ text: "" });
   show(current ? "v-item" : "v-vault", $("#q"));
   await r?.cancel();
   toast("Request cancelled.");

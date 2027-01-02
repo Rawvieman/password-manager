@@ -22,3 +22,10 @@ test("every character of the alphabet turns up, roughly evenly", () => {
   const expected = 20_000 / chars.length; // about 260 each
   for (const n of counts.values()) assert.ok(n > expected * 0.7 && n < expected * 1.3, `count ${n} vs ${expected}`);
 });
+
+test("has one of each chosen kind, even at the shortest length", () => {
+  for (let i = 0; i < 500; i++) {
+    const { password } = generatePassword({ ...all, length: 8, avoidSimilar: i % 2 === 0 });
+    for (const kind of [/[a-z]/, /[A-Z]/, /[0-9]/, /[^a-zA-Z0-9]/]) assert.match(password, kind);
+  }
+});
