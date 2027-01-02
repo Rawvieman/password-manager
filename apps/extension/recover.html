@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="/boot.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reset master password · Password manager</title>
+<link rel="stylesheet" href="./src/styles/theme.css">
+<link rel="stylesheet" href="./src/styles/setup.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-mark" viewBox="0 0 24 24"><rect width="24" height="24" fill="#76e1d6"/><circle cx="12" cy="9.5" r="3.4" fill="#000"/><path d="M10.4 11.5h3.2l1 7.5h-5.2z" fill="#000"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 7v6M12 16.5v.5"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="wrap bar">
+    <svg class="mark" aria-hidden="true"><use href="#i-mark"/></svg>
+    <span>Password manager</span>
+    <span class="step">Forgot your password</span>
+  </div>
+</header>
+
+<main>
+  <section class="step-view" id="s-recover">
+    <div class="hero">
+      <div class="copy">
+        <h1 tabindex="-1">Reset your master password.</h1>
+        <p class="lead">Your 24-word recovery phrase proves the vault is yours. Your logins stay as they are, and every browser signs in again with the new password.</p>
+      </div>
+      <div class="cells ghost touchable art" id="art-recover" aria-hidden="true"></div>
+    </div>
+    <form class="content form" id="recover-form" novalidate>
+      <div class="field-group">
+        <label for="email">Email</label>
+        <input id="email" type="email" autocomplete="username" aria-describedby="email-error">
+        <p class="error" id="email-error" hidden></p>
+      </div>
+      <details class="server-box">
+        <summary>Using your own server?</summary>
+        <div class="field-group">
+          <label for="server">Server address</label>
+          <input id="server" type="url" inputmode="url" placeholder="https://vault.example.com" spellcheck="false" aria-describedby="server-hint server-error">
+          <p class="hint" id="server-hint">Leave it empty for the official server.</p>
+          <p class="error" id="server-error" hidden></p>
+        </div>
+      </details>
+      <div class="field-group">
+        <label for="phrase">Recovery phrase</label>
+        <textarea id="phrase" rows="3" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="phrase-hint phrase-error"></textarea>
+        <p class="hint" id="phrase-hint">All 24 words, in order. Spaces or new lines between them both work.</p>
+        <p class="error" id="phrase-error" hidden></p>
+      </div>
+      <div class="field-group">
+        <label for="password">New master password</label>
+        <div class="with-toggle">
+          <input id="password" type="password" autocomplete="new-password" aria-describedby="password-error password-hint">
+          <button class="btn ghost small" type="button" data-reveal="password" aria-pressed="false">Show</button>
+        </div>
+        <p class="error" id="password-error" hidden></p>
+        <p class="hint" id="password-hint">At least 12 characters. A few random words is easy to type and hard to guess.</p>
+      </div>
+      <div class="field-group">
+        <label for="confirm">Type it again</label>
+        <div class="with-toggle">
+          <input id="confirm" type="password" autocomplete="new-password" aria-describedby="confirm-error">
+          <button class="btn ghost small" type="button" data-reveal="confirm" aria-pressed="false">Show</button>
+        </div>
+        <p class="error" id="confirm-error" hidden></p>
+      </div>
+      <label class="check">
+        <input type="checkbox" id="sync" checked>
+        <span><b>Sync setup key with Chrome.</b> <span class="muted">Your other Chrome browsers can then unlock with just your password.</span></span>
+      </label>
+      <p class="error" id="recover-error" role="alert" hidden></p>
+      <div class="actions">
+        <button class="btn" id="recover-btn">Reset password</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="step-view" id="s-done" hidden>
+    <div class="hero done">
+      <div class="copy">
+        <h1 tabindex="-1">Password reset.</h1>
+        <p class="lead">Your vault is unlocked here. Other browsers will ask for the new password.</p>
+        <div class="actions">
+          <button class="btn" type="button" id="close">Close this tab</button>
+        </div>
+      </div>
+      <div class="cells touchable art" id="art-done" aria-hidden="true"></div>
+    </div>
+  </section>
+</main>
+
+<script type="module" src="./src/recover.ts"></script>
+</body>
+</html>

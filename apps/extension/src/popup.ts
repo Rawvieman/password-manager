@@ -173,6 +173,7 @@ function showLocked(notice = "") {
   $("#setup-link").textContent = hasAccount ? "New here? Create an account" : "Create an account";
   $("#setup-link").className = hasAccount ? "link" : "btn block";
   $("#device-link").hidden = hasAccount;
+  $("#recover-link").hidden = !hasAccount;
   show("v-locked", hasAccount ? $("#master") : $("#setup-link"));
 }
 
@@ -626,6 +627,7 @@ async function go(where: string) {
   if (where === "health") return void chrome.tabs.create({ url: chrome.runtime.getURL("health.html") });
   if (where === "import") return void chrome.tabs.create({ url: chrome.runtime.getURL("import.html") });
   if (where === "device") return void chrome.tabs.create({ url: chrome.runtime.getURL("device.html") });
+  if (where === "recover") return void chrome.tabs.create({ url: chrome.runtime.getURL("recover.html") });
   if (where === "lock") {
     const u = session;
     session = undefined;

@@ -13,6 +13,7 @@ mod items;
 mod login;
 mod pair;
 mod password;
+mod recover;
 mod register;
 mod session;
 mod throttle;
@@ -55,6 +56,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/pair/{pair_id}/deliver", post(pair::deliver))
         .route("/pair/{pair_id}/cancel", post(pair::cancel))
         .route("/password", post(password::change))
+        .route("/recover/start", post(recover::start))
+        .route("/recover/finish", post(recover::finish))
         .with_state(AppState {
             db,
             opaque: Arc::new(setup),

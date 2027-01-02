@@ -9,7 +9,7 @@ import {
   vaultKeyToMnemonic,
 } from "@password-manager/sdk/key";
 import { deriveKek, wrapVaultKey } from "@password-manager/sdk/wrap";
-import { post } from "./api";
+import { ApiError, post, serverUrl } from "./api";
 import { enrollStay, proveLogin, type Unlocked } from "./session";
 import type { SetupKey } from "./storage";
 
@@ -74,4 +74,35 @@ export async function changePassword(current: string, next: string, key: SetupKe
   // the server dropped every "stay unlocked" key, this browser's too
   const { stayUnlocked } = await chrome.storage.local.get("stayUnlocked");
   if (stayUnlocked) await enrollStay(u).catch((e) => console.error("stay unlocked:", e));
+}
+
+/** The 24 words didn't match this account: wrong or old words, or another email. */
+export class WrongPhrase extends Error {}
+
+/** Recovery (spec 4.9): the recovery phrase sets a new master password. vk and account_secret stay
+ * the same, so the logins and other browsers' setup keys keep working. Returns this browser's setup key. */
+export async function recoverAccount(email: string, vk: Uint8Array, password: string): Promise<SetupKey> {
+  const pre = await post<{ vk_epoch: number; recovery_epoch: number }>("/pre-login", { email });
+  const token = toBase64Url(recoveryToken(vk, pre.recovery_epoch));
+  const asked = <T>(p: Promise<T>) =>
+    p.catch((e) => {
+      throw e instanceof ApiError && e.status === 401 ? new WrongPhrase() : e;
+    });
+  // step 1 proves the words and gives user_id, which wrapped_vk is bound to
+  const { user_id } = await asked(post<{ user_id: string }>("/recover/start", { email, recovery_token: token }));
+  const accountSecret = deriveAccountSecret(vk);
+  const { record, kek } = await opaqueRegister(email, accountSecret, password);
+  const wrapped = toBase64Url(wrapVaultKey(kek, vk, uuidToBytes(user_id)));
+  kek.fill(0);
+  await asked(
+    post("/recover/finish", {
+      email,
+      recovery_token: token,
+      opaque_record: record,
+      wrapped_vk: wrapped,
+      // the token just sent dies with this request; the next recovery needs the next one
+      recovery_hash_next: toBase64Url(recoveryHash(recoveryToken(vk, pre.recovery_epoch + 1))),
+    }),
+  );
+  return { email, accountSecret: toBase64Url(accountSecret), vkEpoch: pre.vk_epoch, server: await serverUrl() };
 }

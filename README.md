@@ -237,11 +237,12 @@ Items untouched: `vk` did not change. Other devices keep working with the new pa
 Runs in a full extension tab.
 
 1. User enters email, mnemonic, and a new password. Client calls `/prelogin` for `recovery_epoch` and `vk_epoch`, then derives `vk` → `account_secret`, `recovery_token` (current epoch), and `recovery_token_next` (epoch + 1).
-2. OPAQUE registration with the new password and the same `account_secret` → `opaque_record`, `ek_pw`. Re-wrap `vk`.
-3. Client sends `{ email, recovery_token, opaque_record, wrapped_vk, recovery_hash_next }` in one request. Server compares `SHA-256(recovery_token)` with `recovery_hash` in constant time, then in one transaction replaces `opaque_record`, `wrapped_vk`, and `recovery_hash`, bumps `recovery_epoch`, invalidates all sessions, and logs a recovery event.
-4. Client stores `account_secret` with `vk_epoch` (and in sync storage if that setting is on).
+2. `POST /recover/start { email, recovery_token }`. Server compares `SHA-256(recovery_token)` with `recovery_hash` in constant time and returns `{ user_id }`, which the new `wrapped_vk` is bound to; a browser recovering from the words alone doesn't know it. Wrong words and unknown emails both get `401`.
+3. OPAQUE registration with the new password and the same `account_secret` → `opaque_record`, `ek_pw`. Re-wrap `vk`.
+4. `POST /recover/finish { email, recovery_token, opaque_record, wrapped_vk, recovery_hash_next }`. Server checks the token again with the user row locked, then in one transaction replaces `opaque_record`, `wrapped_vk`, and `recovery_hash`, bumps `recovery_epoch`, deletes all sessions and "Stay unlocked" device keys, and logs a recovery event.
+5. Client stores `account_secret` with `vk_epoch` (and in sync storage if that setting is on), then unlocks with the new password.
 
-Vault and `account_secret` unchanged; other devices need only the new password. The token just sent is now dead, so a copy left in a proxy or log cannot be replayed. Rate limit: 5 recovery attempts per email per hour.
+Vault and `account_secret` unchanged; other devices need only the new password. The token just sent is now dead, so a copy left in a proxy or log cannot be replayed. Rate limit: 10 requests per email per hour, counted in `recover_attempts` for known and unknown emails, so 5 recoveries.
 
 ### 4.10 Vault key rotation (mnemonic leaked)
 
