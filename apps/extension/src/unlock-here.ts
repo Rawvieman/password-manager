@@ -51,7 +51,7 @@ export async function unlockHere(into: HTMLElement): Promise<string> {
         e instanceof WrongPassword
           ? "That password didn't unlock the vault. Check Caps Lock and try again."
           : e instanceof NeedsSetup
-            ? "Your vault key changed on another device. Setting up this browser again isn't built yet."
+            ? "Your recovery phrase was replaced on another browser. Set up this browser again, with the new words or from that browser."
             : e instanceof ApiError && e.status === 429
               ? `Too many tries. Wait ${e.retryAfter || "a few"} seconds and try again.`
               : e instanceof TypeError

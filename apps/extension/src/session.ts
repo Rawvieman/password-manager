@@ -18,7 +18,13 @@ export class NeedsSetup extends Error {}
 /** An OPAQUE login up to KE3, not sent: login/finish takes it, or a change that needs the password proven (spec 4). */
 export async function proveLogin(password: string, key: SetupKey) {
   const pre = await post<{ vk_epoch: number }>("/pre-login", { email: key.email });
-  if (pre.vk_epoch > key.vkEpoch) throw new NeedsSetup();
+  if (pre.vk_epoch > key.vkEpoch) {
+    // the vault key was replaced elsewhere; with setup-key sync on, the new setup key is already here
+    const { setupKey: synced } = (await chrome.storage.sync.get("setupKey")) as { setupKey?: SetupKey };
+    if (!synced || synced.email !== key.email || synced.vkEpoch < pre.vk_epoch) throw new NeedsSetup();
+    await chrome.storage.local.set({ setupKey: synced });
+    key = synced;
+  }
 
   await opaque.ready;
   const input = opaqueInput(fromBase64Url(key.accountSecret), password);

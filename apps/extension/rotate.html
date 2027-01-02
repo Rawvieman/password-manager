@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="/boot.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Replace recovery phrase · Password manager</title>
+<link rel="stylesheet" href="./src/styles/theme.css">
+<link rel="stylesheet" href="./src/styles/setup.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-mark" viewBox="0 0 24 24"><rect width="24" height="24" fill="#76e1d6"/><circle cx="12" cy="9.5" r="3.4" fill="#000"/><path d="M10.4 11.5h3.2l1 7.5h-5.2z" fill="#000"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 7v6M12 16.5v.5"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="wrap bar">
+    <svg class="mark" aria-hidden="true"><use href="#i-mark"/></svg>
+    <span>Password manager</span>
+    <span class="step" id="step">Replace recovery phrase</span>
+  </div>
+</header>
+
+<main>
+  <!-- 1. what happens -->
+  <section class="step-view" id="s-intro">
+    <div class="hero">
+      <div class="copy">
+        <h1 tabindex="-1" id="intro-title">Replace your recovery phrase.</h1>
+        <p class="lead" id="intro-lead">For when someone may have seen your 24 words. Your vault gets a new key and new words; the old words stop working.</p>
+      </div>
+      <div class="cells ghost touchable art" id="art-intro" aria-hidden="true"></div>
+    </div>
+    <div class="content" id="intro-body">
+      <div class="warn"><svg aria-hidden="true"><use href="#i-alert"/></svg><p><b>Every other browser has to set up again</b>, with the new words or from this browser. With setup-key sync on, they only need your password.</p></div>
+      <div class="actions"><button class="btn" type="button" data-go="phrase">Show my new words</button><a class="link" href="settings.html">Back to Settings</a></div>
+    </div>
+  </section>
+
+  <!-- 2. the new words -->
+  <section class="step-view" id="s-phrase" hidden>
+    <div class="hero">
+      <div class="copy">
+        <h1 tabindex="-1">Write these 24 new words down.</h1>
+        <p class="lead">Nothing has changed yet: your old words still work until you finish. Paper or metal, never a screenshot or the cloud.</p>
+      </div>
+      <div class="cells touchable art words-art" id="art-phrase" aria-hidden="true"></div>
+    </div>
+    <div class="content">
+      <ol class="words" id="words"></ol>
+      <div class="actions">
+        <button class="btn" type="button" data-go="confirm">I've written them down</button>
+        <button class="link" type="button" data-go="intro">Back</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. check the paper, then the master password -->
+  <section class="step-view" id="s-confirm" hidden>
+    <div class="hero">
+      <div class="copy">
+        <h1 tabindex="-1">Check your paper.</h1>
+        <p class="lead">Type these three words from what you wrote down, then your master password to finish.</p>
+      </div>
+      <div class="cells art words-art" id="art-confirm" aria-hidden="true"></div>
+    </div>
+    <form class="content form" id="confirm-form" novalidate>
+      <div class="confirm-grid" id="confirm-fields"></div>
+      <div class="field-group">
+        <label for="master">Master password</label>
+        <div class="with-toggle">
+          <input id="master" type="password" autocomplete="current-password" aria-describedby="master-error master-hint">
+          <button class="btn ghost small" type="button" data-reveal="master" aria-pressed="false">Show</button>
+        </div>
+        <p class="error" id="master-error" hidden></p>
+        <p class="hint" id="master-hint">It stays the same.</p>
+      </div>
+      <p class="error" id="rotate-error" role="alert" hidden></p>
+      <div class="actions">
+        <button class="btn" id="rotate-btn">Replace the phrase</button>
+        <button class="link" type="button" data-go="phrase">Show the words again</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- done -->
+  <section class="step-view" id="s-done" hidden>
+    <div class="hero done">
+      <div class="copy">
+        <h1 tabindex="-1">New phrase in use.</h1>
+        <p class="lead" id="done-lead"></p>
+        <p class="lead">If someone may already have used the old words, also change the passwords of your important logins.</p>
+        <div class="actions">
+          <button class="btn" type="button" id="close">Close this tab</button>
+          <a class="link" href="health.html">Password health</a>
+        </div>
+      </div>
+      <div class="cells touchable art" id="art-done" aria-hidden="true"></div>
+    </div>
+  </section>
+  <p class="sr-only" id="announce" role="status"></p>
+</main>
+
+<script type="module" src="./src/rotate.ts"></script>
+</body>
+</html>

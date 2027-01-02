@@ -8,8 +8,9 @@ import {
   recoveryToken,
   vaultKeyToMnemonic,
 } from "@password-manager/sdk/key";
+import { decryptItem, encryptItem } from "@password-manager/sdk/item";
 import { deriveKek, wrapVaultKey } from "@password-manager/sdk/wrap";
-import { ApiError, post, serverUrl } from "./api";
+import { ApiError, call, post, serverUrl } from "./api";
 import { enrollStay, proveLogin, type Unlocked } from "./session";
 import type { SetupKey } from "./storage";
 
@@ -105,4 +106,57 @@ export async function recoverAccount(email: string, vk: Uint8Array, password: st
     }),
   );
   return { email, accountSecret: toBase64Url(accountSecret), vkEpoch: pre.vk_epoch, server: await serverUrl() };
+}
+
+/** An item on the server doesn't decrypt with this vault key, so it can't be carried over. */
+export class UnreadableItems extends Error {}
+
+/** Vault key rotation (spec 4.10): every item re-encrypted under vkNew, then one request that swaps
+ * the key, the OPAQUE record and the recovery hash together. If another browser changed an item
+ * meanwhile the server refuses it all, and this pulls and tries again with the same vkNew, whose
+ * words the user has already written down. Returns the new setup key. */
+export async function rotateVault(password: string, key: SetupKey, u: Unlocked, vkNew: Uint8Array): Promise<SetupKey> {
+  const vk = fromBase64Url(u.vk);
+  const userId = uuidToBytes(u.userId);
+  const accountSecret = deriveAccountSecret(vkNew);
+  try {
+    for (let attempt = 1; ; attempt++) {
+      const rows = await call<{ item_id: string; version: number; blob: string }[]>("GET", "/items?since=0", undefined, u.token);
+      const items = rows.map((r) => {
+        const itemId = uuidToBytes(r.item_id);
+        let item;
+        try {
+          item = decryptItem(vk, { userId, itemId, version: r.version }, fromBase64Url(r.blob));
+        } catch {
+          throw new UnreadableItems();
+        }
+        const version = r.version + 1;
+        return { item_id: r.item_id, version, blob: toBase64Url(encryptItem(vkNew, { userId, itemId, version }, item)) };
+      });
+      const proof = await proveLogin(password, key); // WrongPassword if it isn't; a login_id lasts 60 s
+      const { record, kek } = await opaqueRegister(key.email, accountSecret, password);
+      const wrapped = toBase64Url(wrapVaultKey(kek, vkNew, userId));
+      kek.fill(0);
+      try {
+        const { vk_epoch } = await post<{ vk_epoch: number }>(
+          "/rotate",
+          {
+            login_id: proof.login_id,
+            ke3: proof.ke3,
+            opaque_record: record,
+            wrapped_vk: wrapped,
+            recovery_hash: toBase64Url(recoveryHash(recoveryToken(vkNew, 0))),
+            items,
+          },
+          u.token,
+        );
+        return { ...key, accountSecret: toBase64Url(accountSecret), vkEpoch: vk_epoch };
+      } catch (e) {
+        if (!(e instanceof ApiError && e.status === 409 && attempt < 3)) throw e;
+      }
+    }
+  } finally {
+    vk.fill(0);
+    accountSecret.fill(0);
+  }
 }

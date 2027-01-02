@@ -13,10 +13,10 @@ use crate::session::Session;
 use crate::types::{Base64, internal};
 
 /// blobs up to 8 KiB, vaults up to 5,000 items (trash included).
-const MAX_BLOB_BYTES: usize = 8 * 1024;
-const MAX_ITEMS: i64 = 5_000;
+pub const MAX_BLOB_BYTES: usize = 8 * 1024;
+pub const MAX_ITEMS: i64 = 5_000;
 /// The smallest possible blob: a 24-byte nonce and a 16-byte tag around nothing.
-const MIN_BLOB_BYTES: usize = 24 + 16;
+pub const MIN_BLOB_BYTES: usize = 24 + 16;
 
 #[derive(Deserialize)]
 pub struct PullQuery {

@@ -201,13 +201,17 @@ $("#unlock-form").addEventListener("submit", async (event) => {
       e instanceof WrongPassword
         ? "That password didn't unlock the vault. Check Caps Lock and try again."
         : e instanceof NeedsSetup
-          ? "Your vault key changed on another device. Setting up this browser again isn't built yet."
+          ? "Your recovery phrase was replaced on another browser. Set up this browser again, with the new words or from that browser."
           : e instanceof ApiError && e.status === 429
             ? `Too many tries. Wait ${e.retryAfter || "a few"} seconds and try again.`
             : e instanceof TypeError
               ? "Can't reach the server. Check your connection and try again."
               : "Couldn't unlock. Try again in a moment.";
     if (!(e instanceof WrongPassword)) console.error(e);
+    if (e instanceof NeedsSetup) {
+      $("#device-link").textContent = "Set up this browser again";
+      $("#device-link").hidden = false;
+    }
     nudge($("#lock-cells"), "wrong");
     nudge(master.closest<HTMLElement>(".with-toggle")!, "shake");
     return void fieldError(master, message).focus();

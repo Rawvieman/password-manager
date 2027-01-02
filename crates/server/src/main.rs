@@ -1,5 +1,6 @@
 use axum::{
     Router,
+    extract::DefaultBodyLimit,
     routing::{get, post, put},
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -15,6 +16,7 @@ mod pair;
 mod password;
 mod recover;
 mod register;
+mod rotate;
 mod session;
 mod throttle;
 mod types;
@@ -58,6 +60,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/password", post(password::change))
         .route("/recover/start", post(recover::start))
         .route("/recover/finish", post(recover::finish))
+        .route(
+            "/rotate",
+            post(rotate::rotate).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
+        )
         .with_state(AppState {
             db,
             opaque: Arc::new(setup),
