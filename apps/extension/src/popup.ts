@@ -7,7 +7,7 @@ import { NeedsSetup, WrongPassword, getUnlocked, lock, touch, unlock, type Unloc
 import { getSetupKey, type SetupKey } from "./storage";
 import { pendingRequest, type Request } from "./pairing";
 import { $, PADLOCK, clearClipboardSoon, clearError, drawCells, esc, fieldError, scramble, transition } from "./ui";
-import { pull, save, type Entry } from "./vault";
+import { forgetPrevious, previousOf, pull, save, type Entry } from "./vault";
 
 const $$ = <T extends HTMLElement = HTMLElement>(selector: string) => [...document.querySelectorAll<T>(selector)];
 const icon = (name: string) => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
@@ -435,6 +435,36 @@ function renderItem() {
   ].join("");
   const keys = (k: string[], label: string) => `<span>${k.map((x) => `<kbd>${x}</kbd>`).join("")} ${label}</span>`;
   $("#item-keys").innerHTML = keys(["Enter"], canFill(item) ? "Fill" : "Copy password") + keys([MOD, "E"], "Edit");
+  void renderPrevious();
+}
+
+/** The edit that lost to a newer one from another device (spec Section 4.5), with Restore. */
+async function renderPrevious() {
+  const id = current?.id;
+  const p = id && (await previousOf(session!, id));
+  if (!p || current?.id !== id) return;
+  const now = current.item;
+  const changed = (["name", "username", "password", "urls", "notes"] as const).filter((k) => JSON.stringify(p.item[k]) !== JSON.stringify(now[k]));
+  const words: Record<string, string> = { name: "name", username: "username", password: "password", urls: "website", notes: "notes" };
+  const box = document.createElement("div");
+  box.className = "field previous";
+  box.innerHTML = `<span class="k">Previous version</span><span class="v"><span></span><button class="btn ghost small" type="button" data-previous="restore">Restore</button><button class="btn ghost small" type="button" data-previous="dismiss">Dismiss</button></span>`;
+  box.querySelector(".v > span")!.textContent = `Replaced ${ago(p.at)} by a newer edit. Differs in: ${changed.map((k) => words[k]).join(", ") || "nothing"}.`;
+  $("#item-fields").prepend(box);
+}
+
+async function restorePrevious() {
+  const entry = current!;
+  const p = await previousOf(session!, entry.id);
+  if (!p) return;
+  // what's replaced becomes the previous version, so Restore can be undone the same way
+  const done = await guard(() => save(session!, entry, { ...p.item, updated_at: Date.now() }, false, entry.item));
+  if (!done) return;
+  entries = [...entries.filter((e) => e.id !== entry.id), done.entry];
+  current = done.entry;
+  renderItem();
+  renderList();
+  toast("Previous version restored");
 }
 
 function setEye(button: HTMLElement, shown: boolean) {
@@ -568,7 +598,11 @@ $("#edit-form").addEventListener("submit", async (event) => {
   renderItem();
   renderList();
   show("v-item");
-  toast(done.lost && done.entry.item !== item ? "Another device saved a newer version, so that one was kept." : "Saved");
+  toast(
+    !done.lost ? "Saved"
+    : done.entry.item !== item ? "Another device saved a newer version, so that one was kept. Yours is under Previous version."
+    : "Saved. Another device's edit is under Previous version.",
+  );
 });
 
 function back() {
@@ -651,6 +685,8 @@ document.addEventListener("click", (event) => {
   else if (d.copyRow) copy("Password", byId(d.copyRow).item.password, el);
   else if (d.fill) fill(byId(d.fill));
   else if (d.restore) restore(trashed.find((e) => e.id === d.restore)!);
+  else if (d.previous === "restore") void restorePrevious();
+  else if (d.previous === "dismiss") void forgetPrevious(session!, current!.id).then(renderItem);
   else if (d.copy === "username") copy("Username", current!.item.username, el);
   else if (d.copy === "password") copy("Password", current!.item.password, el);
   else if (d.showPassword !== undefined) {

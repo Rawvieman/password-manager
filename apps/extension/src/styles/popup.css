@@ -161,3 +161,5 @@ body { width: 380px; height: 580px; overflow: hidden; }
 #pair-form .actions { display: flex; align-items: center; gap: 18px; }
 #pair-code { font-size: 22px; letter-spacing: .2em; font-variant-numeric: tabular-nums; }
 .gen .pw { min-height: 3lh; } /* room for 64 characters, so the slider below never moves while it is dragged */
+.field.previous .v { flex-wrap: wrap; font-size: 14px; }
+.field.previous .v > span { flex-basis: 100%; color: var(--muted); }

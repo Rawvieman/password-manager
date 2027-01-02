@@ -1,6 +1,6 @@
 // Items: pull and decrypt, push with the conflict rule (spec Section 4.5).
-import { fromBase64Url, uuidToBytes } from "@password-manager/sdk/bytes";
-import { decryptItem, type Item } from "@password-manager/sdk/item";
+import { fromBase64Url, toBase64Url, uuidToBytes } from "@password-manager/sdk/bytes";
+import { decryptItem, encryptItem, type Item } from "@password-manager/sdk/item";
 import { pushItem } from "@password-manager/sdk/sync";
 import { call, request } from "./api";
 import type { Unlocked } from "./session";
@@ -48,9 +48,14 @@ export async function pull(u: Unlocked): Promise<{ entries: Entry[]; trashed: En
     for (const r of fresh) {
       cache.cursor = Math.max(cache.cursor, r.server_seq);
       const old = cache.rows[r.item_id];
-      // an older version than this browser has seen, or one that doesn't decrypt, doesn't replace its copy
-      // ponytail: kept, but not yet pushed back as the next version as Section 4.5 asks
-      if (old && (r.version < old.version || !open(r))) continue;
+      const mine = old && open(old);
+      // an older version than this browser has seen, or one that doesn't decrypt, doesn't replace its
+      // copy: this browser pushes its copy back as the next version, so every device gets it again
+      if (mine && (r.version < old.version || !open(r))) {
+        const back = await pushBack(u, vk, userId, r, mine, old.deleted).catch(() => undefined); // offline: next pull
+        if (back) cache.rows[r.item_id] = back;
+        continue;
+      }
       cache.rows[r.item_id] = r;
     }
     if (fresh.length) await chrome.storage.local.set({ [key]: cache });
@@ -72,13 +77,61 @@ export async function pull(u: Unlocked): Promise<{ entries: Entry[]; trashed: En
   return { entries, trashed, unreadable, offline };
 }
 
+async function pushBack(u: Unlocked, vk: Uint8Array, userId: Uint8Array, r: Row, item: Item, deleted: boolean): Promise<Row> {
+  const api = (method: string, path: string, body?: unknown) => request(method, path, body, u.token);
+  const pushed = await pushItem(api, vk, userId, r.item_id, item, r.version, deleted);
+  if (pushed.lost) await keepPrevious(u, vk, r.item_id, pushed.kept, pushed.lost);
+  // the pushed row, as this browser's copy; the next pull brings the server's own and replaces it
+  const blob = toBase64Url(encryptItem(vk, { userId, itemId: uuidToBytes(r.item_id), version: pushed.version }, pushed.kept));
+  return { item_id: r.item_id, version: pushed.version, blob, deleted, server_seq: r.server_seq };
+}
+
+// ---- the losing side of a conflict, kept to restore (spec Section 4.5) ---------------
+// One per item, in chrome.storage.local, encrypted under vk like the items, with the largest safe
+// integer as the version in the associated data: no item gets there, so a kept value can't pass for one.
+
+const previousKey = (u: Unlocked) => `previous:${u.userId}`;
+type Previous = Record<string, { blob: string; at: number }>;
+const previousBox = (u: Unlocked, id: string) => ({ userId: uuidToBytes(u.userId), itemId: uuidToBytes(id), version: Number.MAX_SAFE_INTEGER });
+const same = (a: Item, b: Item) => JSON.stringify({ ...a, updated_at: 0 }) === JSON.stringify({ ...b, updated_at: 0 });
+
+async function keepPrevious(u: Unlocked, vk: Uint8Array, id: string, kept: Item, lost: Item) {
+  if (same(kept, lost)) return;
+  const all = ((await chrome.storage.local.get(previousKey(u)))[previousKey(u)] ?? {}) as Previous;
+  all[id] = { blob: toBase64Url(encryptItem(vk, previousBox(u, id), lost)), at: Date.now() };
+  await chrome.storage.local.set({ [previousKey(u)]: all });
+}
+
+/** The edit that lost to a newer one for this item, if one was kept. */
+export async function previousOf(u: Unlocked, id: string): Promise<{ item: Item; at: number } | undefined> {
+  const p = (((await chrome.storage.local.get(previousKey(u)))[previousKey(u)] ?? {}) as Previous)[id];
+  if (!p) return undefined;
+  const vk = fromBase64Url(u.vk);
+  try {
+    return { item: decryptItem(vk, previousBox(u, id), fromBase64Url(p.blob)), at: p.at };
+  } catch {
+    return undefined;
+  } finally {
+    vk.fill(0);
+  }
+}
+
+export async function forgetPrevious(u: Unlocked, id: string) {
+  const all = ((await chrome.storage.local.get(previousKey(u)))[previousKey(u)] ?? {}) as Previous;
+  delete all[id];
+  await chrome.storage.local.set({ [previousKey(u)]: all });
+}
+
 /** Saves a new or changed item. If another device changed it meanwhile, the newer edit wins and the other comes back as `lost`. */
-export async function save(u: Unlocked, entry: Entry | null, item: Item, deleted = false) {
+export async function save(u: Unlocked, entry: Entry | null, item: Item, deleted = false, keep?: Item) {
   const vk = fromBase64Url(u.vk);
   try {
     const api = (method: string, path: string, body?: unknown) => request(method, path, body, u.token);
     const id = entry?.id ?? crypto.randomUUID();
     const pushed = await pushItem(api, vk, uuidToBytes(u.userId), id, item, entry?.version ?? 0, deleted);
+    // `keep`: what a restore replaced, so it can be swapped back
+    const lost = pushed.lost ?? keep;
+    if (lost) await keepPrevious(u, vk, id, pushed.kept, lost);
     return { entry: { id, version: pushed.version, item: pushed.kept }, lost: pushed.lost };
   } finally {
     vk.fill(0);

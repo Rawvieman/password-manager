@@ -89,7 +89,7 @@ export async function forgetStay() {
 export async function signOut() {
   await lock(await getUnlocked());
   const local = await chrome.storage.local.get(null);
-  await chrome.storage.local.remove(["setupKey", "stay", "stayUnlocked", "deviceId", ...Object.keys(local).filter((k) => k.startsWith("cache:"))]);
+  await chrome.storage.local.remove(["setupKey", "stay", "stayUnlocked", "deviceId", ...Object.keys(local).filter((k) => /^(cache|previous):/.test(k))]);
   await chrome.storage.sync.remove("setupKey");
   await chrome.storage.session.clear(); // save offers and pairings
 }

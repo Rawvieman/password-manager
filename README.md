@@ -213,7 +213,7 @@ Server is the source of truth for ciphertext; it never merges.
 - **Conflict:** on `409` the client decrypts both, keeps the one with the later `updated_at`, re-encrypts with `version = current + 1`, and pushes again. It repeats pull, merge, push until the push succeeds. The losing version is kept locally as a "previous value" the user can restore. No write is silently dropped.
 - **Delete:** `PUT` with `deleted: true` and the item re-encrypted under the new version, so the blob is kept. Deleted items show in a trash view and can be restored (a normal push with `deleted: false`) for 90 days, after which the server purges them.
 
-Pull before every push. Pull on unlock, on `chrome.alarms` every 5 min while unlocked, and after every local write.
+Pull before every push, on unlock, and whenever the popup, the in-page list or the save prompt needs the vault, so there is no timer. The losing version of a conflict is kept in `chrome.storage.local`, encrypted under `vk` with the largest safe integer as its version (no item reaches it), one per item; the item pane offers Restore, which keeps the replaced value the same way, and Dismiss.
 
 ### 4.6 Autofill
 

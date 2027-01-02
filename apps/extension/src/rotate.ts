@@ -111,7 +111,7 @@ $("#confirm-form").addEventListener("submit", async (event) => {
     await saveSetupKey(next, !!synced);
     const now = { ...u, vk: toBase64Url(vkNew), lastUsed: Date.now() };
     await chrome.storage.session.set({ unlocked: now });
-    await chrome.storage.local.remove(`cache:${u.userId}`); // encrypted under the old key
+    await chrome.storage.local.remove([`cache:${u.userId}`, `previous:${u.userId}`]); // encrypted under the old key
     const { stayUnlocked } = await chrome.storage.local.get("stayUnlocked");
     if (stayUnlocked) await enrollStay(now).catch((e) => console.error("stay unlocked:", e));
     vkNew.fill(0);
