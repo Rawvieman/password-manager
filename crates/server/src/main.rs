@@ -11,6 +11,7 @@ use std::sync::Arc;
 mod device_keys;
 mod items;
 mod login;
+mod pair;
 mod register;
 mod session;
 mod throttle;
@@ -45,6 +46,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/device-keys", post(device_keys::enroll))
         .route("/device-keys/open", post(device_keys::open))
         .route("/device-keys/forget", post(device_keys::forget))
+        .route("/pair/start", post(pair::start))
+        .route("/pair/pending", get(pair::pending))
+        .route("/pair/{pair_id}", get(pair::poll))
+        .route("/pair/{pair_id}/nonce", post(pair::nonce))
+        .route("/pair/{pair_id}/reveal", post(pair::reveal))
+        .route("/pair/{pair_id}/deliver", post(pair::deliver))
+        .route("/pair/{pair_id}/cancel", post(pair::cancel))
         .with_state(AppState {
             db,
             opaque: Arc::new(setup),
