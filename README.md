@@ -187,7 +187,7 @@ Limits: 5 `/pair/start` per email per hour (counted in `pair_starts`, so unknown
 
 Call `POST /logout` to revoke the session token (best effort; it also expires on its own), then clear `chrome.storage.session`. Triggered by: user action, `chrome.alarms` idle timer (default 15 min, configurable), browser exit (automatic). Locked state holds only the ciphertext cache and `account_secret` in `chrome.storage.local`.
 
-**Sign out of this browser** (Settings) locks, then deletes the setup key here and in Chrome sync (otherwise sync would restore it), the local cache and the stay-unlocked key. Browsers already signed in keep their own copy. Signing back in needs the master password plus the setup key, the mnemonic or pairing (Section 4.3).
+**Sign out** on the "This device" row of Settings → Signed-in devices (shown even while locked) locks, then deletes the setup key here and in Chrome sync (otherwise sync would restore it), the local cache and the stay-unlocked key. Browsers already signed in keep their own copy. Signing back in needs the master password plus the setup key, the mnemonic or pairing (Section 4.3).
 
 #### 4.4.1 Stay unlocked on this device
 

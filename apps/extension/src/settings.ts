@@ -3,6 +3,7 @@ import { LOCK_AFTER_DEFAULT, enrollStay, forgetStay, getUnlocked, lock, signOut 
 import { call } from "./api";
 import { getSetupKey, saveSetupKey } from "./storage";
 import { serverName } from "./server";
+import { thisDevice } from "./this-device";
 import { unlockHere } from "./unlock-here";
 import { $, PADLOCK, applyTheme, clearClipboardSoon, drawCells } from "./ui";
 
@@ -26,8 +27,8 @@ async function render() {
   $("#locked-hint").hidden = !!unlocked;
   $("#key-group").hidden = !unlocked;
   $("#lock-row").hidden = !unlocked;
-  $("#devices").hidden = !unlocked;
-  if (unlocked) void renderDevices(unlocked.token);
+  $("#devices").hidden = !key;
+  if (key) void renderDevices(unlocked ? unlocked.token : undefined);
   const slot = $("#unlock-slot");
   if (key && !unlocked && slot.hidden) await unlockHere($("#unlock-form"));
   slot.hidden = !key || !!unlocked;
@@ -59,15 +60,23 @@ function ago(seconds: number) {
   return rtf.format(-Math.round(m / 1440), "day");
 }
 
-async function renderDevices(token: string) {
+/** The list needs a session; locked, or offline, it shows this device alone, so signing out still works. */
+async function renderDevices(token?: string) {
   const box = $("#device-rows");
-  let list: DeviceInfo[];
-  try {
-    list = await call<DeviceInfo[]>("GET", "/devices", undefined, token);
-  } catch {
-    box.replaceChildren(Object.assign(document.createElement("div"), { className: "row muted", textContent: "Can't load your devices right now." }));
-    return;
+  let list: DeviceInfo[] = [];
+  let note = "Devices with an open session or Stay unlocked on. Signing one out means it needs your master password again.";
+  if (!token) note = "Unlock to see your other devices.";
+  else
+    try {
+      list = await call<DeviceInfo[]>("GET", "/devices", undefined, token);
+    } catch {
+      note = "Can't load your other devices right now.";
+    }
+  if (!list.some((d) => d.current)) {
+    const me = await thisDevice();
+    list.unshift({ device_id: me.device_id, name: me.device_name, last_used: Date.now() / 1000, current: true });
   }
+  $("#devices-note").textContent = note;
   box.replaceChildren(
     ...list.map((d) => {
       const row = document.createElement("div");
@@ -80,16 +89,21 @@ async function renderDevices(token: string) {
       when.className = "muted";
       when.textContent = d.current ? "This device" : `Last used ${ago(d.last_used)}`;
       text.append(name, when);
-      row.append(text);
-      if (!d.current) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "btn ghost small";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn ghost small";
+      btn.textContent = "Sign out";
+      if (d.current) {
+        // this one also removes the account from here: see the click handler
+        when.id = "signout-hint";
+        btn.id = "sign-out";
+        btn.setAttribute("aria-describedby", "signout-hint");
+        btn.setAttribute("aria-label", "Sign out of this device");
+      } else {
         btn.dataset.signOutDevice = d.device_id;
-        btn.textContent = "Sign out";
         btn.setAttribute("aria-label", `Sign out ${d.name}`);
-        row.append(btn);
       }
+      row.append(text, btn);
       return row;
     }),
   );
@@ -142,7 +156,7 @@ document.addEventListener("click", async (event) => {
     el.dataset.armed = "1";
     el.textContent = "Sign out now";
     const sync = !!(await chrome.storage.sync.get("setupKey")).setupKey;
-    $("#signout-hint").textContent = `Make sure you have your 24 words or another signed-in browser.${sync ? " This also removes the setup key from Chrome sync; browsers already signed in stay signed in." : ""}`;
+    $("#signout-hint").textContent = `Removes your account from here. Make sure you have your 24 words or another signed-in device.${sync ? " Also removes the setup key from Chrome sync; devices already signed in stay signed in." : ""}`;
   } else if (el?.id === "lock-now") {
     await lock(await getUnlocked());
   }
