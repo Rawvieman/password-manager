@@ -44,6 +44,13 @@ async function offerFor(tabId: number, origin?: string) {
   const o = (await chrome.storage.session.get(keyOf(tabId)))[keyOf(tabId)] as Offer | undefined;
   return o && Date.now() - o.at < OFFER_MS && (!origin || o.origin === origin) ? o : undefined;
 }
+// the username from the first page of a two-page sign-in, for the password page that follows
+const stepKey = (tabId: number) => `step:${tabId}`;
+async function stepUsername(tabId: number, origin: string) {
+  const s = (await chrome.storage.session.get(stepKey(tabId)))[stepKey(tabId)] as { origin: string; username: string; at: number } | undefined;
+  return s && Date.now() - s.at < OFFER_MS && bestMatch([s.origin], origin) > 0 ? s.username : "";
+}
+
 const tell = (tabId: number, o: Offer) =>
   chrome.tabs.sendMessage(tabId, { type: "offer", origin: o.origin, username: o.username, update: Boolean(o.update) }, { frameId: 0 }).catch(() => {});
 
@@ -52,10 +59,13 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   // where it came from is taken from Chrome, never from the message (spec Section 4.6)
   if (sender.id !== chrome.runtime.id || sender.frameId !== 0 || tabId === undefined || !sender.origin) return;
   const origin = sender.origin;
-  if (msg?.type === "submitted" && typeof msg.password === "string" && typeof msg.username === "string") {
+  if (msg?.type === "username-step" && typeof msg.username === "string") {
+    void getUnlocked().then((u) => u && chrome.storage.session.set({ [stepKey(tabId)]: { origin, username: msg.username, at: Date.now() } }));
+  } else if (msg?.type === "submitted" && typeof msg.password === "string" && typeof msg.username === "string") {
     void (async () => {
       const u = await getUnlocked();
       if (!u) return; // locked: nothing is kept
+      msg.username ||= await stepUsername(tabId, origin);
       const here = (await pull(u)).entries.filter((e) => bestMatch(e.item.urls, origin) > 0);
       const same = here.find((e) => e.item.username === msg.username);
       if (same?.item.password === msg.password || (!msg.username && here.some((e) => e.item.password === msg.password))) return;
@@ -73,7 +83,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     // kept as an offer, not shown yet: the submit shows it with the final username, or the next page load does
     void (async () => {
       if (!(await getUnlocked())) return;
-      const o: Offer = { origin, username: msg.username, password: msg.password, at: Date.now() };
+      const o: Offer = { origin, username: msg.username || (await stepUsername(tabId, origin)), password: msg.password, at: Date.now() };
       await chrome.storage.session.set({ [keyOf(tabId)]: o });
     })();
   } else if (msg?.type === "matches") {
@@ -130,4 +140,4 @@ chrome.tabs.onUpdated.addListener(async (tabId, info) => {
   await chrome.storage.session.set({ [keyOf(tabId)]: { ...o, loaded: true } });
   await tell(tabId, o);
 });
-chrome.tabs.onRemoved.addListener((tabId) => void chrome.storage.session.remove(keyOf(tabId)));
+chrome.tabs.onRemoved.addListener((tabId) => void chrome.storage.session.remove([keyOf(tabId), stepKey(tabId)]));

@@ -138,11 +138,16 @@ let lastSent = 0;
 function submitted(from: Element) {
   const scope = from.closest("form") ?? document;
   const passwords = [...scope.querySelectorAll<HTMLInputElement>('input[type="password"]')].filter((f) => f.value);
+  if (!passwords.length) {
+    // the first page of a two-page sign-in: the service worker keeps the username for the password page
+    const user = loneUsernames().find((i) => scope.contains(i) && i.value.trim());
+    if (user) chrome.runtime.sendMessage({ type: "username-step", username: user.value.trim() }).catch(() => {});
+    return;
+  }
   // ponytail: on a change-password form the last filled field is taken as the new password
   const pw = passwords.at(-1);
   if (!pw || Date.now() - lastSent < 1000) return;
   lastSent = Date.now();
-  // ponytail: sign-ins split over two pages (email first) save with no username
   const username = usernameFor(passwords[0])?.value.trim() ?? "";
   chrome.runtime.sendMessage({ type: "submitted", username, password: pw.value }).catch(() => {});
 }
@@ -150,7 +155,8 @@ function submitted(from: Element) {
 const SUBMITTY = /log ?in|sign ?in|sign ?up|continue|next|submit|save|create|register/i;
 document.addEventListener("submit", (e) => submitted(e.target as Element), true);
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && (e.target as HTMLInputElement).type === "password") submitted(e.target as Element);
+  const t = e.target as HTMLInputElement;
+  if (e.key === "Enter" && (t.type === "password" || badges.has(t))) submitted(t);
 }, true);
 document.addEventListener("click", (e) => {
   const b = (e.target as Element).closest?.<HTMLElement>('button, input[type="submit"], [role="button"]');
