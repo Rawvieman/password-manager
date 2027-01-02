@@ -228,7 +228,7 @@ Same-site matching on the browser-reported origin is the phishing defence: a loo
 
 1. Unlocked, so `vk` is in session storage and `account_secret` in local storage. User enters the current and the new password.
 2. OPAQUE registration with the new password and the same `account_secret` → `ek_pw_new`. Compute `KEK_new`, re-wrap `vk`.
-3. Re-authenticated request (Section 4) with the current password, carrying the new `opaque_record` and `wrapped_vk`. Server replaces both atomically and invalidates all other sessions.
+3. Re-authenticated request (Section 4) with the current password, carrying the new `opaque_record` and `wrapped_vk`. `POST /password { login_id, ke3, opaque_record, wrapped_vk }` with the session token. Server verifies KE3 and that it is this session's user, then in one transaction replaces both, deletes all other sessions, and deletes every "Stay unlocked" device key (Section 4.4.1); this browser enrolls a new one if the setting is on.
 
 Items untouched: `vk` did not change. Other devices keep working with the new password, because their `account_secret` is unchanged.
 

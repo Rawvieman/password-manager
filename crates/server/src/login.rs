@@ -8,6 +8,7 @@ use opaque_ke::{
 use rand::rngs::OsRng;
 use serde::{Deserialize, Serialize};
 use server::Suite;
+use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -127,18 +128,7 @@ pub async fn login_finish(
     State(app): State<AppState>,
     Json(req): Json<LoginFinishRequest>,
 ) -> Result<Json<LoginFinishResponse>, StatusCode> {
-    let attempt: Option<(Option<Uuid>, Vec<u8>)> = sqlx::query_as("DELETE FROM login_attempts WHERE login_id = $1 AND created_at > now() - interval '60 seconds' RETURNING user_id, state").bind(req.login_id).fetch_optional(&app.db).await.map_err(internal)?;
-
-    let Some((Some(user_id), state)) = attempt else {
-        return Err(StatusCode::UNAUTHORIZED);
-    };
-
-    let state = ServerLogin::<Suite>::deserialize(&state).map_err(internal)?;
-    let ke3 = CredentialFinalization::<Suite>::deserialize(&req.ke3.0)
-        .map_err(|_| StatusCode::UNAUTHORIZED)?;
-    state
-        .finish(ke3, ServerLoginParameters::default())
-        .map_err(|_| StatusCode::UNAUTHORIZED)?;
+    let user_id = verify(&app.db, req.login_id, &req.ke3.0).await?;
 
     let session_token = session::create(&app.db, user_id).await?;
     let (wrapped_vk, vk_epoch): (Vec<u8>, i32) =
@@ -154,4 +144,30 @@ pub async fn login_finish(
         wrapped_vk: URL_SAFE_NO_PAD.encode(wrapped_vk),
         vk_epoch,
     }))
+}
+
+/// Checks the KE3 that finishes an OPAQUE login, which proves the password, and returns whose it was.
+/// Each login_id works once, within 60 seconds of login/start.
+pub async fn verify(db: &PgPool, login_id: Uuid, ke3: &[u8]) -> Result<Uuid, StatusCode> {
+    let attempt: Option<(Option<Uuid>, Vec<u8>)> = sqlx::query_as(
+        "DELETE FROM login_attempts WHERE login_id = $1 AND created_at > now() - interval '60 seconds'
+         RETURNING user_id, state",
+    )
+    .bind(login_id)
+    .fetch_optional(db)
+    .await
+    .map_err(internal)?;
+
+    // no row, or an unknown email's login: both look like a wrong password
+    let Some((Some(user_id), state)) = attempt else {
+        return Err(StatusCode::UNAUTHORIZED);
+    };
+
+    let state = ServerLogin::<Suite>::deserialize(&state).map_err(internal)?;
+    let ke3 =
+        CredentialFinalization::<Suite>::deserialize(ke3).map_err(|_| StatusCode::UNAUTHORIZED)?;
+    state
+        .finish(ke3, ServerLoginParameters::default())
+        .map_err(|_| StatusCode::UNAUTHORIZED)?;
+    Ok(user_id)
 }

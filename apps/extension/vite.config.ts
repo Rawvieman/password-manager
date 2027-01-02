@@ -9,7 +9,7 @@ export default defineConfig({
         device: "device.html",
         settings: "settings.html",
         import: "import.html", health: "health.html",
-        export: "export.html",
+        export: "export.html", password: "password.html", phrase: "phrase.html",
         offscreen: "offscreen.html",
         background: "src/background.ts",
         content: "src/content.ts",

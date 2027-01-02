@@ -12,6 +12,7 @@ mod device_keys;
 mod items;
 mod login;
 mod pair;
+mod password;
 mod register;
 mod session;
 mod throttle;
@@ -53,6 +54,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/pair/{pair_id}/reveal", post(pair::reveal))
         .route("/pair/{pair_id}/deliver", post(pair::deliver))
         .route("/pair/{pair_id}/cancel", post(pair::cancel))
+        .route("/password", post(password::change))
         .with_state(AppState {
             db,
             opaque: Arc::new(setup),

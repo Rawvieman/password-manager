@@ -15,8 +15,8 @@ export class WrongPassword extends Error {}
 /** The vault key was rotated on another device: this browser has to set up again (Section 4.3). */
 export class NeedsSetup extends Error {}
 
-/** An OPAQUE login: a new session, not stored. Export uses it alone to check the master password. */
-export async function login(password: string, key: SetupKey): Promise<Unlocked> {
+/** An OPAQUE login up to KE3, not sent: login/finish takes it, or a change that needs the password proven (spec 4). */
+export async function proveLogin(password: string, key: SetupKey) {
   const pre = await post<{ vk_epoch: number }>("/pre-login", { email: key.email });
   if (pre.vk_epoch > key.vkEpoch) throw new NeedsSetup();
 
@@ -31,10 +31,15 @@ export async function login(password: string, key: SetupKey): Promise<Unlocked> 
     keyStretching: "memory-constrained",
   });
   if (!done) throw new WrongPassword();
+  return { login_id, ke3: done.finishLoginRequest, exportKey: done.exportKey };
+}
 
+/** An OPAQUE login: a new session, not stored. Export uses it alone to check the master password. */
+export async function login(password: string, key: SetupKey): Promise<Unlocked> {
+  const done = await proveLogin(password, key);
   const s = await post<{ session_token: string; user_id: string; wrapped_vk: string }>("/login/finish", {
-    login_id,
-    ke3: done.finishLoginRequest,
+    login_id: done.login_id,
+    ke3: done.ke3,
   });
   const ek = fromBase64Url(done.exportKey);
   const kek = deriveKek(ek);

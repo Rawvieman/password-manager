@@ -15,7 +15,7 @@ use crate::types::internal;
 /// handler only runs for requests with a valid, unexpired bearer token.
 pub struct Session {
     pub user_id: Uuid,
-    token_hash: Vec<u8>,
+    pub token_hash: Vec<u8>,
 }
 
 impl FromRequestParts<AppState> for Session {

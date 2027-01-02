@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="/boot.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recovery phrase · Password manager</title>
+<link rel="stylesheet" href="./src/styles/theme.css">
+<link rel="stylesheet" href="./src/styles/setup.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M15 18l-6-6 6-6"/></symbol>
+  <symbol id="i-mark" viewBox="0 0 24 24"><rect width="24" height="24" fill="#76e1d6"/><circle cx="12" cy="9.5" r="3.4" fill="#000"/><path d="M10.4 11.5h3.2l1 7.5h-5.2z" fill="#000"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><rect x="4.5" y="11" width="15" height="10"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 7v6M12 16.5v.5"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="wrap bar">
+    <svg class="mark" aria-hidden="true"><use href="#i-mark"/></svg>
+    <span>Password manager</span>
+    <a class="step back" href="settings.html"><svg aria-hidden="true"><use href="#i-back"/></svg>Back to Settings</a>
+  </div>
+</header>
+
+<main>
+  <section class="step-view">
+    <div class="hero">
+      <div class="copy">
+        <h1 id="title" tabindex="-1">Recovery phrase.</h1>
+        <p class="lead" id="lead"></p>
+      </div>
+      <div class="cells ghost touchable art" id="art" aria-hidden="true"></div>
+    </div>
+    <div class="content" id="body"></div>
+  </section>
+  <p class="sr-only" id="announce" role="status"></p>
+</main>
+
+<script type="module" src="./src/phrase.ts"></script>
+</body>
+</html>
