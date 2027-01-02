@@ -85,6 +85,15 @@ export async function forgetStay() {
   await post("/device-keys/forget", { token: stay.token }).catch(() => {}); // offline: the browser's half is gone anyway
 }
 
+/** Sign out: locks, then forgets the account on this browser (and in Chrome sync, or it would come straight back). */
+export async function signOut() {
+  await lock(await getUnlocked());
+  const local = await chrome.storage.local.get(null);
+  await chrome.storage.local.remove(["setupKey", "stay", "stayUnlocked", ...Object.keys(local).filter((k) => k.startsWith("cache:"))]);
+  await chrome.storage.sync.remove("setupKey");
+  await chrome.storage.session.clear(); // save offers and pairings
+}
+
 export const touch = (u: Unlocked) => chrome.storage.session.set({ unlocked: { ...u, lastUsed: Date.now() } });
 
 /** Forgets the key here and ends the session on the server. */

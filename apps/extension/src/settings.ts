@@ -1,5 +1,5 @@
 // Settings, in a full tab (spec Section 4.3 "Paste"). The popup's rail opens it as the options page.
-import { LOCK_AFTER_DEFAULT, enrollStay, forgetStay, getUnlocked, lock } from "./lock";
+import { LOCK_AFTER_DEFAULT, enrollStay, forgetStay, getUnlocked, lock, signOut } from "./lock";
 import { getSetupKey, saveSetupKey } from "./storage";
 import { serverName } from "./server";
 import { unlockHere } from "./unlock-here";
@@ -76,6 +76,13 @@ document.addEventListener("click", async (event) => {
     await clearClipboardSoon();
     el.textContent = "Copied";
     setTimeout(() => (el.textContent = "Copy"), 1500);
+  } else if (el?.id === "sign-out") {
+    // two clicks: the first says what it costs, the second signs out
+    if (el.dataset.armed) return void (await signOut(), location.reload());
+    el.dataset.armed = "1";
+    el.textContent = "Sign out now";
+    const sync = !!(await chrome.storage.sync.get("setupKey")).setupKey;
+    $("#signout-hint").textContent = `Make sure you have your 24 words or another signed-in browser.${sync ? " This also removes the setup key from Chrome sync; browsers already signed in stay signed in." : ""}`;
   } else if (el?.id === "lock-now") {
     await lock(await getUnlocked());
   }
